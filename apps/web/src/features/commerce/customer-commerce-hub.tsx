@@ -12,6 +12,7 @@ import {
   type OrderDetail,
   type RecommendationResponse,
   type SavedAddress,
+  type ShippingQuote,
 } from '@handmade/shared-types';
 import { clearMemberSession, getGuestSessionId, getMemberSession, memberFetch, saveMemberSession } from './storefront-session';
 
@@ -136,6 +137,8 @@ export function CustomerCommerceHub({
   const [ward, setWard] = useState('');
   const [city, setCity] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'VNPAY_QR'>('COD');
+  const [carrierCode, setCarrierCode] = useState<'STANDARD' | 'EXPRESS'>('STANDARD');
+  const [shippingQuotes, setShippingQuotes] = useState<ShippingQuote[]>([]);
   const [vnpayAvailable, setVnpayAvailable] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [reviewOrderCode, setReviewOrderCode] = useState<string | null>(null);
@@ -151,6 +154,26 @@ export function CustomerCommerceHub({
   useEffect(() => {
     if (hasCustomization && vnpayAvailable) setPaymentMethod('VNPAY_QR');
   }, [hasCustomization, vnpayAvailable]);
+
+  useEffect(() => {
+    if (onPlaceOrder || !city.trim() || !district.trim() || !cart.items.length) {
+      setShippingQuotes([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`${DEFAULT_API_BASE}/shipping/quote`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+          body: JSON.stringify({ city, district, subtotalVnd: cart.subtotalVnd,
+            items: cart.items.map(({ productSlug, variantSku, quantity, customOptions }) =>
+              ({ productSlug, variantSku, quantity, customOptions })) }),
+        });
+        if (response.ok) setShippingQuotes(((await response.json()) as { quotes: ShippingQuote[] }).quotes);
+      } catch { /* Retain the last quote while the network is unavailable. */ }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [city, district, cart.items, cart.subtotalVnd, onPlaceOrder]);
 
   async function changeQuantity(item: CartItemSnapshot, quantity: number) {
     if (changingCart || !guestSessionId) return;
@@ -378,6 +401,7 @@ export function CustomerCommerceHub({
         guestSessionId,
         customerEmail: session.user.email,
         paymentMethod,
+        carrierCode,
         ...(voucherCode ? { voucherCode } : {}),
         shippingAddress: { recipientName, phone, street, district, ward, city },
         items: cart.items.map((item) => ({
@@ -678,6 +702,14 @@ export function CustomerCommerceHub({
               </select>
             </label>
             {hasCustomization && <p className="muted">Đơn cá nhân hóa yêu cầu thanh toán trước qua VNPAY.</p>}
+            {shippingQuotes.length > 0 && <label className="field">Gói giao hàng
+              <select aria-label="Gói giao hàng" value={carrierCode} onChange={(event) =>
+                setCarrierCode(event.target.value as 'STANDARD' | 'EXPRESS')}>
+                {shippingQuotes.map((quote) => <option key={quote.carrierCode} value={quote.carrierCode}>
+                  {quote.serviceName} · {formatVnd(quote.feeVnd)} · dự kiến {quote.estimatedDeliveryDate}
+                </option>)}
+              </select>
+            </label>}
             {session && <div className="field">
               <label>Tên địa chỉ<input value={addressLabel} maxLength={60} placeholder="Nhà, văn phòng..."
                 onChange={(event) => setAddressLabel(event.target.value)} /></label>
@@ -696,7 +728,7 @@ export function CustomerCommerceHub({
               </select>
             </label>}
             <p className="muted" style={{ margin: 0 }}>
-              Tạm tính trước mã: {formatVnd(cart.totalVnd)}. Giảm giá được xác nhận khi đặt hàng.
+              Tạm tính trước mã: {formatVnd(cart.subtotalVnd + (shippingQuotes.find((quote) => quote.carrierCode === carrierCode)?.feeVnd ?? cart.shippingFeeVnd))}. Giảm giá được xác nhận khi đặt hàng.
             </p>
             <button type="submit" className="btn btn-primary" disabled={placingOrder || (hasCustomization && !vnpayAvailable)}>
               Đặt hàng {paymentMethod}

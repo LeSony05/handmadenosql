@@ -9,6 +9,8 @@ import type {
   OrderStatus,
   OrderStatusHistoryEntry,
   PaymentEvent,
+  CarrierCode,
+  CodStatus,
   ProductType,
   ProductVariant,
   VisualTheme,
@@ -39,6 +41,9 @@ export interface UpdateOrderStatusMeta {
   note?: string;
   craftingAssignedTo?: CraftingAssignment;
   trackingNumber?: string;
+  carrierCode?: CarrierCode;
+  deliveryFailureReason?: string;
+  restockReturnedItems?: boolean;
 }
 
 export interface OrdersRepositoryPort {
@@ -60,6 +65,7 @@ export interface OrdersRepositoryPort {
   applyVnpayResult?(id: string, amount: number, event: Omit<PaymentEvent, 'receivedAt' | 'result'> & { successful: boolean }): Promise<'00' | '01' | '02' | '04'>;
   findExpiredVnpay?(now: Date, limit: number): Promise<OrderDetail[]>;
   expireVnpayOnce?(id: string): Promise<OrderDetail | null>;
+  updateCodStatus?(id: string, status: Exclude<CodStatus, 'NOT_APPLICABLE' | 'PENDING_COLLECTION'>, note?: string): Promise<OrderDetail>;
   findByArtisan?(id: string): Promise<OrderDetail[]>;
   updateCraftingProgress?(id: string, progress: CraftingProgress, actor: string): Promise<OrderDetail>;
   claimVoucher?(userId: string, voucherCode: string, orderCode: string, session?: ClientSession): Promise<boolean>;
@@ -85,6 +91,11 @@ function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
     paymentTransactionNo: doc.paymentTransactionNo,
     paymentEvents: doc.paymentEvents ?? [],
     shippingAddress: doc.shippingAddress,
+    shipping: doc.shipping,
+    codStatus: doc.codStatus ?? (doc.paymentMethod === 'COD' ? 'PENDING_COLLECTION' : 'NOT_APPLICABLE'),
+    codCollectedAt: doc.codCollectedAt ? new Date(doc.codCollectedAt).toISOString() : undefined,
+    codRemittedAt: doc.codRemittedAt ? new Date(doc.codRemittedAt).toISOString() : undefined,
+    codAmountVnd: doc.codAmountVnd ?? (doc.paymentMethod === 'COD' ? doc.totalVnd : 0),
     items: doc.items,
     subtotalVnd: Math.trunc(doc.subtotalVnd),
     discountVnd: doc.discountVnd,
@@ -445,8 +456,17 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     if (status === 'CRAFTING' && !meta?.craftingAssignedTo) {
       throw new ConflictException('Cần gán thợ trước khi chuyển đơn sang chế tác');
     }
-    if (status === 'SHIPPING' && !meta?.trackingNumber) {
+    if (status === 'SHIPPING' && !meta?.trackingNumber && !existing.shipping?.trackingNumber && !existing.trackingNumber) {
       throw new ConflictException('Cần mã vận đơn khi bàn giao cho đơn vị vận chuyển');
+    }
+    if (status === 'DELIVERY_FAILED' && !meta?.deliveryFailureReason) {
+      throw new ConflictException('Cần ghi rõ lý do giao hàng thất bại');
+    }
+    if (status === 'RETURNED' && meta?.restockReturnedItems === undefined) {
+      throw new ConflictException('Cần xác nhận có nhập lại hàng về kho hay không');
+    }
+    if (status === 'RETURNED' && meta?.restockReturnedItems && requiresCrafting) {
+      throw new ConflictException('Hàng cá nhân hóa không thể nhập lại tồn kho bán mới');
     }
     const historyEntry: OrderStatusHistoryEntry = {
       status,
@@ -456,27 +476,80 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     };
 
     const setPayload: Record<string, unknown> = { status };
-    if (status === 'SHIPPING') setPayload.trackingNumber = meta?.trackingNumber;
-    if (status === 'COMPLETED' && existing.paymentMethod !== 'VNPAY_QR') {
-      setPayload.paymentStatus = 'PAID';
+    if (status === 'SHIPPING') {
+      setPayload.trackingNumber = meta?.trackingNumber ?? existing.shipping?.trackingNumber ?? existing.trackingNumber;
+      setPayload.shipping = { ...existing.shipping, trackingNumber: setPayload.trackingNumber,
+        carrierCode: meta?.carrierCode ?? existing.shipping?.carrierCode ?? 'STANDARD',
+        carrierName: existing.shipping?.carrierName ?? 'Mây & Len',
+        serviceName: existing.shipping?.serviceName ?? 'Giao tiêu chuẩn',
+        deliveryAttempts: (existing.shipping?.deliveryAttempts ?? 0) + 1 };
     }
+    if (status === 'DELIVERY_FAILED') setPayload.shipping = { ...existing.shipping,
+      deliveryAttempts: existing.shipping?.deliveryAttempts ?? 1,
+      lastDeliveryFailureReason: meta?.deliveryFailureReason };
+    if (status === 'DELIVERED') {
+      setPayload.shipping = { ...existing.shipping, deliveredAt: new Date().toISOString() };
+      if (existing.paymentMethod === 'COD' && existing.codStatus === 'PENDING_COLLECTION') {
+        setPayload.codStatus = 'COLLECTED_BY_CARRIER';
+        setPayload.codCollectedAt = new Date();
+      }
+    }
+    if (status === 'RETURNED') {
+      setPayload.shipping = { ...existing.shipping, returnedAt: new Date().toISOString() };
+      if (existing.paymentMethod === 'COD' && existing.codStatus !== 'REMITTED_TO_SHOP') setPayload.codStatus = 'FAILED';
+      if (meta?.restockReturnedItems) setPayload.inventoryRestored = true;
+    }
+    if (status === 'COMPLETED' && existing.paymentMethod === 'COD' && existing.codStatus !== 'REMITTED_TO_SHOP') {
+      throw new ConflictException('Chưa đối soát tiền thu hộ COD về shop');
+    }
+    if (status === 'COMPLETED' && existing.paymentMethod === 'COD') setPayload.paymentStatus = 'PAID';
     if (meta?.craftingAssignedTo) {
       setPayload.craftingAssignedTo = meta.craftingAssignedTo;
     }
 
+    const save = async (session?: ClientSession) => {
     const updated = await this.orderModel
       .findOneAndUpdate(
-        { _id: existing._id, status: existing.status },
+        { _id: existing._id, status: existing.status, ...
+          (status === 'RETURNED' ? { inventoryRestored: { $ne: true } } : {}) },
         {
           $set: setPayload,
           $push: { statusHistory: historyEntry },
         },
-        { new: true },
+        { new: true, session },
       )
       .lean()
       .exec();
 
     if (!updated) throw new ConflictException('Trạng thái đơn hàng đã thay đổi');
+    if (status === 'RETURNED' && meta?.restockReturnedItems) {
+      for (const item of updated.items) await this.restoreStockAtomically(item.productSlug, item.quantity, item.variantSku, session);
+    }
+    return toOrderDetail(updated as Order & { _id: unknown });
+    };
+    return status === 'RETURNED' ? this.withTransaction(save) : save();
+  }
+
+  async updateCodStatus(id: string, status: Exclude<CodStatus, 'NOT_APPLICABLE' | 'PENDING_COLLECTION'>, note?: string): Promise<OrderDetail> {
+    const existing = await this.orderModel.findOne(this.buildFilter(id)).lean().exec();
+    if (!existing) throw new ConflictException('Không tìm thấy đơn hàng');
+    if (existing.paymentMethod !== 'COD') throw new ConflictException('Đơn không dùng COD');
+    const current = existing.codStatus ?? 'PENDING_COLLECTION';
+    const allowed = current === 'PENDING_COLLECTION' ? ['COLLECTED_BY_CARRIER', 'FAILED'] :
+      current === 'COLLECTED_BY_CARRIER' ? ['REMITTED_TO_SHOP', 'FAILED'] : [];
+    if (!allowed.includes(status) || status === 'REMITTED_TO_SHOP' && existing.status !== 'DELIVERED') {
+      throw new ConflictException('Chuyển trạng thái COD không hợp lệ');
+    }
+    const now = new Date();
+    const updated = await this.orderModel.findOneAndUpdate(
+      { _id: existing._id, codStatus: existing.codStatus ?? { $exists: false } },
+      { $set: { codStatus: status, ...(status === 'COLLECTED_BY_CARRIER' ? { codCollectedAt: now } : {}),
+        ...(status === 'REMITTED_TO_SHOP' ? { codRemittedAt: now, paymentStatus: 'PAID' } : {}) },
+        $push: { statusHistory: { status: existing.status, timestamp: now.toISOString(), actor: 'admin',
+          note: note || `COD: ${status}` } } },
+      { new: true },
+    ).lean().exec();
+    if (!updated) throw new ConflictException('Trạng thái COD đã thay đổi');
     return toOrderDetail(updated as Order & { _id: unknown });
   }
 

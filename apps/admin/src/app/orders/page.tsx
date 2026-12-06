@@ -105,7 +105,8 @@ export default function AdminOrdersPage() {
   async function handleUpdateOrderStatus(
     orderCode: string,
     nextStatus: OrderStatus,
-    extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string },
+    extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string;
+      carrierCode?: 'STANDARD' | 'EXPRESS'; deliveryFailureReason?: string; restockReturnedItems?: boolean },
   ) {
     try {
       const res = await adminFetch(
@@ -118,6 +119,9 @@ export default function AdminOrdersPage() {
             ...(extra?.note ? { note: extra.note } : {}),
             ...(extra?.craftingAssignedTo ? { craftingAssignedTo: extra.craftingAssignedTo } : {}),
             ...(extra?.trackingNumber ? { trackingNumber: extra.trackingNumber } : {}),
+            ...(extra?.carrierCode ? { carrierCode: extra.carrierCode } : {}),
+            ...(extra?.deliveryFailureReason ? { deliveryFailureReason: extra.deliveryFailureReason } : {}),
+            ...(extra?.restockReturnedItems !== undefined ? { restockReturnedItems: extra.restockReturnedItems } : {}),
           }),
         },
       );
@@ -130,6 +134,17 @@ export default function AdminOrdersPage() {
     } catch (error) {
       setFeedback((error as Error).message);
     }
+  }
+
+  async function handleUpdateCodStatus(orderCode: string, status: 'COLLECTED_BY_CARRIER' | 'REMITTED_TO_SHOP' | 'FAILED') {
+    try {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/cod-status`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error(((await response.json()) as { message?: string }).message ?? 'Không thể đối soát COD');
+      setFeedback(`Đã cập nhật COD cho ${orderCode}`);
+      await refreshAll();
+    } catch (error) { setFeedback((error as Error).message); }
   }
 
   async function handleSyncRatings() {
@@ -218,6 +233,7 @@ export default function AdminOrdersPage() {
         onReplyReview={handleReplyReview}
         onSyncRatings={handleSyncRatings}
         onReconcilePayment={handleReconcilePayment}
+        onUpdateCodStatus={handleUpdateCodStatus}
         />
       </>}
       {session?.user.role === 'artisan' && (

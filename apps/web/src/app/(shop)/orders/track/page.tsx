@@ -21,6 +21,9 @@ interface TrackedOrder {
   orderCode: string;
   status: string;
   paymentMethod: string;
+  codStatus?: string;
+  shipping?: { carrierName: string; serviceName: string; trackingNumber: string;
+    estimatedDeliveryDate: string; deliveryAttempts: number } | null;
   totalVnd: number;
   createdAt: string;
   recipientCity: string;
@@ -186,6 +189,15 @@ function OrderTrackContent() {
                 Thợ thủ công phụ trách chế tác: <strong>{order.craftingAssignedTo.artisanName}</strong>
               </div>
             ) : null}
+
+            {order.shipping && <div style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--line)' }}>
+              <strong>Vận chuyển:</strong> {order.shipping.carrierName} · {order.shipping.serviceName}
+              {order.shipping.trackingNumber && <p>Mã vận đơn: {order.shipping.trackingNumber}</p>}
+              {order.shipping.estimatedDeliveryDate && <p>Dự kiến giao: {order.shipping.estimatedDeliveryDate}</p>}
+              {order.shipping.deliveryAttempts > 1 && <p>Đã thử giao {order.shipping.deliveryAttempts} lần</p>}
+              {order.paymentMethod === 'COD' && <p>Thu hộ COD: {order.codStatus === 'REMITTED_TO_SHOP' ? 'Đã đối soát về shop' :
+                order.codStatus === 'COLLECTED_BY_CARRIER' ? 'Đơn vị vận chuyển đã thu, đang chờ đối soát' : 'Chưa thu/đối soát'}</p>}
+            </div>}
 
             <div style={{ display: 'grid', gap: '8px' }}>
               <strong>Sản phẩm trong đơn ({order.items.length}):</strong>

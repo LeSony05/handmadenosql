@@ -145,6 +145,13 @@ export class OrdersController {
     return this.ordersService.updateOrderStatus(codeOrId, body, `${actor.role}:${actor.sub}`);
   }
 
+  @Patch(':codeOrId/cod-status')
+  async updateCodStatus(@Param('codeOrId') codeOrId: string, @Body() body: unknown,
+    @Headers('authorization') authorization?: string) {
+    await this.auth.authenticate(authorization, 'admin');
+    return this.ordersService.updateCodStatus(codeOrId, body);
+  }
+
   @Patch(':codeOrId/crafting-progress')
   async updateCraftingProgress(
     @Param('codeOrId') codeOrId: string, @Body() body: unknown, @Headers('authorization') authorization?: string,

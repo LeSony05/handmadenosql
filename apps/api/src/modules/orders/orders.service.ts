@@ -14,14 +14,14 @@ import {
   CraftingProgressSchema,
   IdempotencyKeySchema,
   UpdateOrderStatusInputSchema,
+  UpdateCodStatusInputSchema,
   type CartItemSnapshot,
   type OrderAnalyticsResponse,
   type OrderDetail,
 } from '@handmade/shared-types';
 import {
-  FREE_SHIPPING_THRESHOLD_VND,
-  STANDARD_SHIPPING_FEE_VND,
-} from '../carts/carts.service.js';
+  ShippingService,
+} from '../shipping/shipping.service.js';
 import { VouchersService } from '../vouchers/vouchers.module.js';
 import { ORDERS_REPOSITORY, type OrdersRepositoryPort } from './orders.repository.js';
 import { VnpayService } from './vnpay.service.js';
@@ -55,6 +55,8 @@ export class OrdersService {
     private readonly vouchersService?: VouchersService,
     @Optional() @Inject(VnpayService)
     private readonly vnpay?: VnpayService,
+    @Optional() @Inject(ShippingService)
+    private readonly shipping?: ShippingService,
   ) {}
 
   async placeOrder(rawInput: unknown, rawIdempotencyKey?: string): Promise<OrderDetail> {
@@ -147,8 +149,10 @@ export class OrdersService {
         });
       }
       const subtotalVnd = snapshotItems.reduce((sum, item) => sum + item.lineTotalVnd, 0);
-      const shippingFeeVnd =
-        subtotalVnd >= FREE_SHIPPING_THRESHOLD_VND ? 0 : STANDARD_SHIPPING_FEE_VND;
+      const shippingQuote = (this.shipping ?? new ShippingService()).quote(
+        input.shippingAddress.city, input.shippingAddress.district, input.items, subtotalVnd, input.carrierCode,
+      );
+      const shippingFeeVnd = shippingQuote.feeVnd;
       let discountVnd = 0;
       if (input.voucherCode) {
         if (isReviewVoucher) {
@@ -179,6 +183,11 @@ export class OrdersService {
         paymentStatus: 'PENDING',
         paymentExpiresAt: input.paymentMethod === 'VNPAY_QR' ? new Date(Date.now() + 15 * 60_000).toISOString() : undefined,
         paymentEvents: [],
+        shipping: { carrierCode: shippingQuote.carrierCode, carrierName: shippingQuote.carrierName,
+          serviceName: shippingQuote.serviceName, estimatedDeliveryDate: shippingQuote.estimatedDeliveryDate,
+          deliveryAttempts: 0 },
+        codStatus: input.paymentMethod === 'COD' ? 'PENDING_COLLECTION' : 'NOT_APPLICABLE',
+        codAmountVnd: input.paymentMethod === 'COD' ? totalVnd : 0,
         shippingAddress: input.shippingAddress,
         items: snapshotItems,
         subtotalVnd,
@@ -295,6 +304,8 @@ export class OrdersService {
       paymentMethod: order.paymentMethod,
       craftingAssignedTo: order.craftingAssignedTo,
       trackingNumber: order.trackingNumber,
+      shipping: order.shipping,
+      codStatus: order.codStatus,
       statusHistory: order.statusHistory ?? [],
       createdAt: order.createdAt,
     };
@@ -324,6 +335,9 @@ export class OrdersService {
       note: parsed.data.note,
       craftingAssignedTo: parsed.data.craftingAssignedTo,
       trackingNumber: parsed.data.trackingNumber,
+      carrierCode: parsed.data.carrierCode,
+      deliveryFailureReason: parsed.data.deliveryFailureReason,
+      restockReturnedItems: parsed.data.restockReturnedItems,
     };
 
     if (parsed.data.status === 'CANCELLED') {
@@ -339,6 +353,12 @@ export class OrdersService {
       throw new NotFoundException(`Không tìm thấy đơn hàng "${codeOrId}"`);
     }
     return updated;
+  }
+
+  async updateCodStatus(codeOrId: string, rawInput: unknown): Promise<OrderDetail> {
+    const parsed = UpdateCodStatusInputSchema.safeParse(rawInput);
+    if (!parsed.success || !this.ordersRepository.updateCodStatus) throw new BadRequestException('Trạng thái COD không hợp lệ');
+    return this.ordersRepository.updateCodStatus(codeOrId, parsed.data.status, parsed.data.note);
   }
 
   async getAnalytics(year?: number, quarter?: number): Promise<OrderAnalyticsResponse> {

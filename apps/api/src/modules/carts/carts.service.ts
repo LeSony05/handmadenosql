@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   CartItemInputSchema,
@@ -20,12 +21,11 @@ import {
   PRODUCTS_REPOSITORY,
   type ProductsRepositoryPort,
 } from '../products/products.repository.js';
+import { ShippingService } from '../shipping/shipping.service.js';
 
 export const GUEST_CART_TTL_SECONDS = 3 * 24 * 3600; // 3 days
 export const USER_CART_TTL_SECONDS = 14 * 24 * 3600; // 14 days
 export const PRODUCT_CACHE_TTL_SECONDS = 1800; // 30 minutes
-export const FREE_SHIPPING_THRESHOLD_VND = 499000;
-export const STANDARD_SHIPPING_FEE_VND = 30000;
 
 @Injectable()
 export class CartsService {
@@ -34,6 +34,7 @@ export class CartsService {
     private readonly redisStore: RedisKeyValueStorePort,
     @Inject(PRODUCTS_REPOSITORY)
     private readonly productsRepository: ProductsRepositoryPort,
+    @Optional() @Inject(ShippingService) private readonly shipping?: ShippingService,
   ) {}
 
   private buildCartKey(ownerType: 'guest' | 'user', ownerId: string): string {
@@ -52,10 +53,7 @@ export class CartsService {
   ): CartSnapshot {
     const subtotalVnd = items.reduce((sum, item) => sum + item.lineTotalVnd, 0);
     const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
-    const shippingFeeVnd =
-      items.length === 0 || subtotalVnd >= FREE_SHIPPING_THRESHOLD_VND
-        ? 0
-        : STANDARD_SHIPPING_FEE_VND;
+    const shippingFeeVnd = (this.shipping ?? new ShippingService()).defaultCartFee(subtotalVnd, items.length > 0);
 
     return {
       ownerType,

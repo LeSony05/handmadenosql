@@ -82,14 +82,31 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/commerce.ts`, `.env.example`, `apps/api/src/config/environment.ts`, `apps/api/src/database/redis/redis-kv.service.ts`, `apps/api/src/modules/orders/{order.schema.ts,orders.controller.ts,orders.module.ts,orders.repository.ts,orders.service.ts,vnpay.service.ts,vnpay.service.spec.ts,vnpay-expiry.worker.ts}`, `apps/api/test/vnpay.e2e-spec.ts`, `apps/web/src/app/(shop)/orders/vnpay-return/page.tsx`, `apps/admin/src/app/orders/page.tsx`, `apps/admin/src/features/orders/admin-orders-manager.tsx` và file tiến độ này.
 
-## Phase 4–9
+## Phase 4 — Vận chuyển và COD
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract chung thêm gói vận chuyển, báo giá, ngày giao dự kiến, trạng thái thu hộ COD và dữ liệu giao thất bại/hoàn hàng.
+- API `POST /shipping/quote` tính phí theo vùng, gói Tiêu chuẩn/Nhanh, ngưỡng miễn ship và lead time cá nhân hóa; `ShippingService` là nguồn công thức chung cho cart và checkout. Đơn lưu snapshot gói/ETA, COD riêng với trạng thái giao hàng.
+- API chuyển `SHIPPING` → `DELIVERY_FAILED` (bắt buộc lý do) → `SHIPPING`/`RETURNED`; nhập lại kho hàng hoàn có xác nhận của admin, dùng transaction và `inventoryRestored`; hàng cá nhân hóa không được nhập kho bán mới. `DELIVERED` ghi COD do đơn vị vận chuyển thu nhưng chưa ghi `PAID`; admin đối soát `REMITTED_TO_SHOP` qua endpoint riêng trước `COMPLETED`.
+- Web gọi báo giá theo địa chỉ trước checkout, cho chọn gói và hiển thị phí/ETA; tracking hiển thị gói, mã vận đơn, lần giao và tình trạng COD. Admin cập nhật mã vận đơn, lý do giao thất bại, giao lại/hoàn hàng và đối soát COD.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 63/63 test pass (shared 9, API 39, web 7, admin 8).
+- `npm run test:e2e -w @handmade/api`: 7/7 suites, 29/29 test pass trên `handmade_test`.
+- `npm run build`: 4/4 workspace pass.
+
+**Staging / External Verification:** Chưa có đối tác vận chuyển thật; bảng giá nội bộ đã kiểm chứng tự động. Tích hợp GHN và nghiệm thu vận đơn thật thuộc Phase 8, hiện `PENDING_EXTERNAL_ENV`.
+
+**Files đã làm:** `packages/shared-types/src/commerce.ts`, `apps/api/src/app.module.ts`, `apps/api/src/modules/shipping/{shipping.module.ts,shipping.controller.ts,shipping.service.ts,shipping.service.spec.ts}`, `apps/api/src/modules/carts/{carts.module.ts,carts.service.ts}`, `apps/api/src/modules/orders/{order.schema.ts,orders.controller.ts,orders.module.ts,orders.repository.ts,orders.service.ts,orders.service.spec.ts}`, `apps/api/src/modules/nosql-lab/nosql-lab.service.ts`, `apps/api/test/shipping.e2e-spec.ts`, `apps/web/src/features/commerce/customer-commerce-hub.tsx`, `apps/web/src/app/(shop)/orders/track/page.tsx`, `apps/admin/src/app/orders/page.tsx`, `apps/admin/src/features/orders/admin-orders-manager.tsx` và file tiến độ này.
+
+## Phase 5–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
 | 1 — Đơn hàng, kho, voucher | CODE_AND_AUTO_TESTS_PASSED | Không yêu cầu dịch vụ ngoài | `feat(phase-1)` — xem `git log --oneline` |
 | 2 — Tài khoản, bảo mật | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-2)` — xem `git log --oneline` |
 | 3 — VNPAY | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-3)` — xem `git log --oneline` |
-| 4 — Giao hàng, COD | PENDING | PENDING | — |
+| 4 — Giao hàng, COD | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-4)` — xem `git log --oneline` |
 | 5 — Email | PENDING | PENDING_EXTERNAL_ENV | — |
 | 6 — Checkout, đổi trả | PENDING | PENDING | — |
 | 7 — Kho, ảnh, CSKH | PENDING | PENDING_EXTERNAL_ENV | — |

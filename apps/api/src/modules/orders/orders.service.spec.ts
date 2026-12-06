@@ -221,7 +221,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
     });
 
     expect(order.status).toBe('PENDING');
-    expect(order.totalVnd).toBe(289000 + 30000);
+    expect(order.totalVnd).toBe(289000 + 50000);
   });
 
   it('rejects empty items or invalid shipping address with BadRequestException', async () => {

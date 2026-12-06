@@ -192,6 +192,32 @@ export type VoucherDto = z.infer<typeof VoucherSchema>;
 
 export const PaymentMethodSchema = z.enum(['COD', 'VNPAY_QR']);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+export const CarrierCodeSchema = z.enum(['STANDARD', 'EXPRESS']);
+export type CarrierCode = z.infer<typeof CarrierCodeSchema>;
+export const ShippingSelectionSchema = z.object({
+  carrierCode: CarrierCodeSchema,
+  carrierName: z.string().min(1),
+  serviceName: z.string().min(1),
+  trackingNumber: z.string().min(3).max(80).optional(),
+  estimatedDeliveryDate: z.string().date(),
+  deliveryAttempts: z.number().int().nonnegative().default(0),
+  lastDeliveryFailureReason: z.string().max(300).optional(),
+  deliveredAt: z.string().datetime().optional(),
+  returnedAt: z.string().datetime().optional(),
+});
+export type ShippingSelection = z.infer<typeof ShippingSelectionSchema>;
+export const CodStatusSchema = z.enum(['NOT_APPLICABLE', 'PENDING_COLLECTION', 'COLLECTED_BY_CARRIER', 'REMITTED_TO_SHOP', 'FAILED']);
+export type CodStatus = z.infer<typeof CodStatusSchema>;
+export const ShippingQuoteSchema = z.object({
+  carrierCode: CarrierCodeSchema,
+  carrierName: z.string(),
+  serviceName: z.string(),
+  feeVnd: z.number().int().nonnegative(),
+  estimatedDeliveryDate: z.string().date(),
+  leadTimeDays: z.number().int().nonnegative(),
+});
+export type ShippingQuote = z.infer<typeof ShippingQuoteSchema>;
+export const ShippingQuoteResponseSchema = z.object({ quotes: z.array(ShippingQuoteSchema).min(1) });
 export const PaymentStatusSchema = z.enum(['PENDING', 'PAID', 'FAILED', 'EXPIRED']);
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
 
@@ -261,12 +287,21 @@ export const CheckoutOrderItemInputSchema = z.object({
 });
 export type CheckoutOrderItemInput = z.infer<typeof CheckoutOrderItemInputSchema>;
 
+export const ShippingQuoteInputSchema = z.object({
+  city: z.string().trim().min(2).max(100),
+  district: z.string().trim().min(2).max(100),
+  items: z.array(CheckoutOrderItemInputSchema).min(1),
+  subtotalVnd: z.number().int().nonnegative(),
+  carrierCode: CarrierCodeSchema.optional(),
+});
+
 export const CreateOrderInputSchema = z.object({
   userId: z.string().trim().min(1).optional(),
   guestSessionId: z.string().trim().min(1).optional(),
   customerEmail: z.string().trim().email('Email khách hàng không hợp lệ').optional(),
   shippingAddress: ShippingAddressSchema.extend({ ward: z.string().trim().min(2, 'Phường/Xã không hợp lệ').max(100) }),
   paymentMethod: PaymentMethodSchema.default('COD'),
+  carrierCode: CarrierCodeSchema.default('STANDARD'),
   voucherCode: VoucherCodeSchema.optional(),
   items: z.array(CheckoutOrderItemInputSchema).min(1, 'Đơn hàng phải có ít nhất 1 sản phẩm'),
 });
@@ -289,6 +324,11 @@ export const OrderDetailSchema = z.object({
   paymentTransactionNo: z.string().optional(),
   paymentEvents: z.array(PaymentEventSchema).optional(),
   paymentUrl: z.string().url().optional(),
+  shipping: ShippingSelectionSchema.optional(),
+  codStatus: CodStatusSchema.optional(),
+  codCollectedAt: z.string().datetime().optional(),
+  codRemittedAt: z.string().datetime().optional(),
+  codAmountVnd: z.number().int().nonnegative().optional(),
   shippingAddress: ShippingAddressSchema,
   items: z.array(CartItemSnapshotSchema),
   subtotalVnd: z.number().int().nonnegative(),
@@ -310,6 +350,13 @@ export const UpdateOrderStatusInputSchema = z.object({
   note: z.string().trim().max(300).optional(),
   craftingAssignedTo: CraftingAssignmentSchema.optional(),
   trackingNumber: z.string().trim().min(3).max(80).optional(),
+  carrierCode: CarrierCodeSchema.optional(),
+  deliveryFailureReason: z.string().trim().min(3).max(300).optional(),
+  restockReturnedItems: z.boolean().optional(),
+});
+export const UpdateCodStatusInputSchema = z.object({
+  status: z.enum(['COLLECTED_BY_CARRIER', 'REMITTED_TO_SHOP', 'FAILED']),
+  note: z.string().trim().max(300).optional(),
 });
 export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusInputSchema>;
 

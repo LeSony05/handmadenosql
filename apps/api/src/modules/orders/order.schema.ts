@@ -9,6 +9,8 @@ import type {
   PaymentMethod,
   PaymentStatus,
   ShippingAddress,
+  ShippingSelection,
+  CodStatus,
 } from '@handmade/shared-types';
 
 export type OrderDocument = HydratedDocument<Order>;
@@ -59,6 +61,21 @@ export class Order {
 
   @Prop({ type: Object, required: true })
   shippingAddress!: ShippingAddress;
+
+  @Prop({ type: Object })
+  shipping?: ShippingSelection;
+
+  @Prop({ type: String })
+  codStatus?: CodStatus;
+
+  @Prop({ type: Date })
+  codCollectedAt?: Date;
+
+  @Prop({ type: Date })
+  codRemittedAt?: Date;
+
+  @Prop({ type: Number, min: 0 })
+  codAmountVnd?: number;
 
   @Prop({ type: [Object], required: true })
   items!: CartItemSnapshot[];

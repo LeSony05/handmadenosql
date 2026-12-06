@@ -19,11 +19,13 @@ export interface AdminOrdersManagerProps {
   onUpdateOrderStatus: (
     orderCode: string,
     nextStatus: OrderStatus,
-    extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string },
+    extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string;
+      carrierCode?: 'STANDARD' | 'EXPRESS'; deliveryFailureReason?: string; restockReturnedItems?: boolean },
   ) => Promise<void> | void;
   onReplyReview?: (reviewId: string, replyText: string) => Promise<void> | void;
   onSyncRatings?: () => Promise<void> | void;
   onReconcilePayment?: (orderCode: string) => Promise<void> | void;
+  onUpdateCodStatus?: (orderCode: string, status: 'COLLECTED_BY_CARRIER' | 'REMITTED_TO_SHOP' | 'FAILED') => Promise<void> | void;
 }
 
 const KANBAN_COLUMNS: Array<{
@@ -51,6 +53,7 @@ export function AdminOrdersManager({
   onReplyReview,
   onSyncRatings,
   onReconcilePayment,
+  onUpdateCodStatus,
 }: AdminOrdersManagerProps) {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
@@ -58,6 +61,8 @@ export function AdminOrdersManager({
   const [selectedArtisans, setSelectedArtisans] = useState<Record<string, string>>({});
   const [completionDates, setCompletionDates] = useState<Record<string, string>>({});
   const [trackingNumbers, setTrackingNumbers] = useState<Record<string, string>>({});
+  const [carrierCodes, setCarrierCodes] = useState<Record<string, 'STANDARD' | 'EXPRESS'>>({});
+  const [deliveryFailureReasons, setDeliveryFailureReasons] = useState<Record<string, string>>({});
   const artisans = users.filter(({ role, status }) => role === 'artisan' && status === 'active');
 
   function confirmedActions(order: OrderDetail) {
@@ -97,12 +102,20 @@ export function AdminOrdersManager({
     const trackingNumber = trackingNumbers[order.orderCode]?.trim() ?? '';
     return (
       <div className="field">
+        <label>Đơn vị/Gói vận chuyển
+          <select value={carrierCodes[order.orderCode] ?? order.shipping?.carrierCode ?? 'STANDARD'} onChange={(event) =>
+            setCarrierCodes((current) => ({ ...current, [order.orderCode]: event.target.value as 'STANDARD' | 'EXPRESS' }))}>
+            <option value="STANDARD">Mây & Len · Tiêu chuẩn</option>
+            <option value="EXPRESS">Mây & Len · Giao nhanh</option>
+          </select>
+        </label>
         <label>Mã vận đơn
           <input value={trackingNumbers[order.orderCode] ?? ''} maxLength={80} onChange={(event) =>
             setTrackingNumbers((current) => ({ ...current, [order.orderCode]: event.target.value }))} />
         </label>
         <button type="button" className="mini-btn" disabled={trackingNumber.length < 3} onClick={() =>
-          onUpdateOrderStatus(order.orderCode, 'SHIPPING', { trackingNumber })}>Giao hàng</button>
+          onUpdateOrderStatus(order.orderCode, 'SHIPPING', { trackingNumber,
+            carrierCode: carrierCodes[order.orderCode] ?? order.shipping?.carrierCode ?? 'STANDARD' })}>Giao hàng</button>
       </div>
     );
   }
@@ -296,7 +309,9 @@ export function AdminOrdersManager({
                     {order.shippingAddress.recipientName} • {order.shippingAddress.city}
                   </td>
                   <td className="money">{formatVnd(order.totalVnd)}</td>
-                  <td>{order.paymentMethod}</td>
+                  <td>{order.paymentMethod}{order.paymentMethod === 'COD' && <small style={{ display: 'block' }}>
+                    COD: {order.codStatus ?? 'PENDING_COLLECTION'} · {formatVnd(order.codAmountVnd ?? order.totalVnd)}
+                  </small>}</td>
                   <td>
                     <span
                       className={`status ${
@@ -347,7 +362,7 @@ export function AdminOrdersManager({
                         shippingActions(order)
                       ) : null}
                       {order.status === 'SHIPPING' ? (
-                        <button
+                        <><button
                           type="button"
                           className="mini-btn"
                           onClick={() =>
@@ -357,10 +372,27 @@ export function AdminOrdersManager({
                           }
                         >
                           Đã giao
-                        </button>
+                        </button><label>Lý do giao thất bại
+                          <input value={deliveryFailureReasons[order.orderCode] ?? ''} onChange={(event) =>
+                            setDeliveryFailureReasons((current) => ({ ...current, [order.orderCode]: event.target.value }))} />
+                        </label><button type="button" className="mini-btn"
+                          disabled={(deliveryFailureReasons[order.orderCode] ?? '').trim().length < 3}
+                          onClick={() => onUpdateOrderStatus(order.orderCode, 'DELIVERY_FAILED', {
+                            deliveryFailureReason: deliveryFailureReasons[order.orderCode] })}>Giao thất bại</button></>
                       ) : null}
-                      {order.status === 'DELIVERED' ? (
+                      {order.status === 'DELIVERY_FAILED' && <>
+                        {shippingActions(order)}
                         <button type="button" className="mini-btn" onClick={() =>
+                          onUpdateOrderStatus(order.orderCode, 'RETURNED', { restockReturnedItems: false })}>Hoàn hàng, không nhập kho</button>
+                        {!order.items.some((item) => item.customOptions && Object.values(item.customOptions).some(Boolean)) &&
+                          <button type="button" className="mini-btn" onClick={() =>
+                            onUpdateOrderStatus(order.orderCode, 'RETURNED', { restockReturnedItems: true })}>Hoàn hàng, nhập lại kho</button>}
+                      </>}
+                      {order.paymentMethod === 'COD' && order.codStatus === 'COLLECTED_BY_CARRIER' && onUpdateCodStatus &&
+                        <button type="button" className="mini-btn" onClick={() => onUpdateCodStatus(order.orderCode, 'REMITTED_TO_SHOP')}>
+                          Đã đối soát COD về shop</button>}
+                      {order.status === 'DELIVERED' ? (
+                        <button type="button" className="mini-btn" disabled={order.paymentMethod === 'COD' && order.codStatus !== 'REMITTED_TO_SHOP'} onClick={() =>
                           onUpdateOrderStatus(order.orderCode, 'COMPLETED')}>Hoàn thành</button>
                       ) : null}
                     </div>
