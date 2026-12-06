@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const ProductSortSchema = z.enum(['newest', 'price-asc', 'price-desc', 'popular']);
 export type ProductSort = z.infer<typeof ProductSortSchema>;
 
-export const ProductStatusSchema = z.enum(['active', 'draft', 'archived']);
+export const ProductStatusSchema = z.enum(['active', 'draft', 'archived', 'discontinued']);
 export type ProductStatus = z.infer<typeof ProductStatusSchema>;
 
 export const ProductTypeSchema = z.enum(['yarn', 'tool', 'handmade', 'kit']);
@@ -88,6 +88,7 @@ export const ProductVariantSchema = z.object({
   leadTimeOverrideDays: z.number().int().nonnegative().optional(),
   priceVnd: z.number().int().nonnegative(),
   stock: z.number().int().nonnegative(),
+  lowStockThreshold: z.number().int().nonnegative().optional(),
 });
 export type ProductVariant = z.infer<typeof ProductVariantSchema>;
 
@@ -122,9 +123,11 @@ export const ProductSummarySchema = z.object({
   priceVnd: z.number().int().nonnegative(),
   compareAtPriceVnd: z.number().int().nonnegative().optional(),
   stock: z.number().int().nonnegative(),
+  lowStockThreshold: z.number().int().nonnegative().optional(),
   status: ProductStatusSchema.default('active'),
   tag: z.string().optional(),
   imageUrl: z.string().trim().min(1).optional(),
+  imageUrls: z.array(z.string().trim().min(1)).max(12).optional(),
   visualTheme: VisualThemeSchema.default('coral'),
   ratingAverage: z.number().min(0).max(5).default(4.9),
   ratingCount: z.number().int().nonnegative().default(0),
@@ -207,9 +210,11 @@ export const CreateProductInputSchema = z.object({
   priceVnd: z.number().int('Giá phải là số nguyên VND').nonnegative('Giá không được âm'),
   compareAtPriceVnd: z.number().int().nonnegative().optional(),
   stock: z.number().int('Tồn kho phải là số nguyên').nonnegative('Tồn kho không được âm'),
+  lowStockThreshold: z.number().int().nonnegative().default(5),
   status: ProductStatusSchema.default('active'),
   tag: z.string().trim().optional(),
   imageUrl: z.string().trim().min(1).optional(),
+  imageUrls: z.array(z.string().trim().min(1)).max(12).default([]),
   visualTheme: VisualThemeSchema.default('coral'),
   ratingAverage: z.number().min(0).max(5).default(4.9),
   ratingCount: z.number().int().nonnegative().default(0),

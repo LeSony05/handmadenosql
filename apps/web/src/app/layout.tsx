@@ -111,6 +111,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <a href="/studio">Xưởng phối len tự động</a>
                 <a href="/orders/track">Tra cứu tiến độ đơn hàng</a>
                 <a href="/account">Tài khoản &amp; Yêu thích</a>
+                <a href="/faq">Câu hỏi thường gặp</a>
+                <a href="/contact">Liên hệ / Khiếu nại</a>
+                <a href="/policies/shipping">Chính sách giao hàng</a>
+                <a href="/policies/returns">Đổi trả &amp; hoàn tiền</a>
+                <a href="/policies/privacy">Bảo mật &amp; điều khoản</a>
               </div>
               <div className="footer-col">
                 <h3>Liên hệ</h3>

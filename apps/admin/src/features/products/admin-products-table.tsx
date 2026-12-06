@@ -18,6 +18,7 @@ export function AdminProductsTable({
 }: AdminProductsTableProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [stockFilter, setStockFilter] = useState('');
   const [page, setPage] = useState(1);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -26,6 +27,8 @@ export function AdminProductsTable({
       if (categoryFilter && product.categorySlug !== categoryFilter) {
         return false;
       }
+      if (stockFilter === 'low' && !(product.stock > 0 && product.stock <= (product.lowStockThreshold ?? 5))) return false;
+      if (stockFilter === 'out' && product.stock !== 0) return false;
       if (searchTerm.trim()) {
         const needle = searchTerm.trim().toLowerCase();
         const inName = product.name.toLowerCase().includes(needle);
@@ -34,7 +37,7 @@ export function AdminProductsTable({
       }
       return true;
     });
-  }, [products, searchTerm, categoryFilter]);
+  }, [products, searchTerm, categoryFilter, stockFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -69,6 +72,10 @@ export function AdminProductsTable({
           <option value="handmade">Handmade</option>
           <option value="dung-cu">Dụng cụ</option>
         </select>
+        <select className="admin-search" aria-label="Lọc tồn kho" value={stockFilter}
+          onChange={(event) => { setStockFilter(event.target.value); setPage(1); }}>
+          <option value="">Tất cả tồn kho</option><option value="low">Sắp hết hàng</option><option value="out">Hết hàng</option>
+        </select>
       </div>
 
       {filteredProducts.length === 0 ? (
@@ -100,7 +107,7 @@ export function AdminProductsTable({
               </thead>
               <tbody>
                 {pagedProducts.map((product) => {
-                  const isLowStock = product.stock <= 5;
+                  const isLowStock = product.stock <= (product.lowStockThreshold ?? 5);
                   const isConfirming = confirmDeleteId === product.id;
 
                   return (
@@ -117,7 +124,7 @@ export function AdminProductsTable({
                       <td>{product.stock}</td>
                       <td>
                         <span className={`status ${isLowStock ? 'pending' : 'done'}`}>
-                          {isLowStock ? 'Sắp hết' : 'Đang bán'}
+                          {product.status !== 'active' ? product.status : product.stock === 0 ? 'Hết hàng' : isLowStock ? 'Sắp hết' : 'Đang bán'}
                         </span>
                       </td>
                       <td>
@@ -144,7 +151,7 @@ export function AdminProductsTable({
                                   onDelete(product);
                                 }}
                               >
-                                Xác nhận xóa
+                                Xác nhận lưu trữ
                               </button>
                               <button
                                 type="button"
@@ -160,7 +167,7 @@ export function AdminProductsTable({
                               className="mini-btn"
                               onClick={() => setConfirmDeleteId(product.id)}
                             >
-                              Xóa
+                              Lưu trữ
                             </button>
                           )}
                         </div>

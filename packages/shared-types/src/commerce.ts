@@ -400,7 +400,7 @@ export const UpdateCodStatusInputSchema = z.object({
 });
 
 export const EmailTemplateKindSchema = z.enum(['verify-email', 'reset-password', 'order-confirmation',
-  'payment-update', 'shipping-update']);
+  'payment-update', 'shipping-update', 'support-confirmation']);
 export type EmailTemplateKind = z.infer<typeof EmailTemplateKindSchema>;
 export const EmailLogStatusSchema = z.enum(['PENDING', 'SENT', 'FAILED']);
 export const EmailLogSchema = z.object({

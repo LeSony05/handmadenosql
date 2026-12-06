@@ -55,9 +55,11 @@ function toProductSummary(doc: Product & { _id: unknown }): ProductSummary {
         ? Math.trunc(doc.compareAtPriceVnd)
         : undefined,
     stock: Math.trunc(doc.stock),
+    lowStockThreshold: Math.trunc(doc.lowStockThreshold ?? 5),
     status: doc.status ?? 'active',
     tag: doc.tag ?? undefined,
     imageUrl: doc.imageUrl ?? undefined,
+    imageUrls: Array.isArray(doc.imageUrls) ? doc.imageUrls : [],
     visualTheme: doc.visualTheme ?? 'coral',
     ratingAverage: Number(doc.ratingAverage ?? 4.9),
     ratingCount: Math.trunc(doc.ratingCount ?? 0),
@@ -92,6 +94,7 @@ function toProductDetail(
           leadTimeOverrideDays: variant.leadTimeOverrideDays,
           priceVnd: Math.trunc(variant.priceVnd),
           stock: Math.trunc(variant.stock),
+          lowStockThreshold: Math.trunc(variant.lowStockThreshold ?? 5),
         }))
       : [],
     recentReviews: Array.isArray(doc.recentReviews) ? doc.recentReviews.slice(0, 3) : [],
@@ -343,7 +346,7 @@ export class MongooseProductsRepository implements ProductsRepositoryPort {
       ? { $or: [{ _id: id }, { slug: id }, { code: id }] }
       : { $or: [{ slug: id }, { code: id }] };
 
-    const deleted = await this.productModel.findOneAndDelete(filter).lean().exec();
+    const deleted = await this.productModel.findOneAndUpdate(filter, { $set: { status: 'archived' } }, { new: true }).lean().exec();
     if (deleted) await this.cache.del(`cache:product:${deleted.slug}`).catch(() => undefined);
     return Boolean(deleted);
   }

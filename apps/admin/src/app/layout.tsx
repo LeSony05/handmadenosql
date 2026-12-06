@@ -60,6 +60,7 @@ export default function AdminRootLayout({ children }: { children: React.ReactNod
                 </svg>
                 <span>Đổi trả &amp; Hoàn tiền</span>
               </a>
+              <a className="admin-link" href="/support"><span>Phiếu hỗ trợ</span></a>
               <a className="admin-link" href="/marketing">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
                   <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />

@@ -41,6 +41,9 @@ export class Product {
   @Prop({ type: Number, required: true, min: 0 })
   stock!: number;
 
+  @Prop({ type: Number, required: true, min: 0, default: 5 })
+  lowStockThreshold!: number;
+
   @Prop({ type: String, required: true, default: 'active', index: true })
   status!: ProductStatus;
 
@@ -49,6 +52,9 @@ export class Product {
 
   @Prop({ type: String, required: false })
   imageUrl?: string;
+
+  @Prop({ type: [String], default: [] })
+  imageUrls!: string[];
 
   @Prop({ type: String, required: true, default: 'coral' })
   visualTheme!: VisualTheme;

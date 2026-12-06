@@ -131,7 +131,23 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/commerce.ts`, `apps/api/src/app.module.ts`, `apps/api/src/modules/orders/{orders.controller.ts,orders.repository.ts,orders.service.ts}`, `apps/api/src/modules/returns/{return-request.schema.ts,returns.controller.ts,returns.module.ts,returns.service.ts}`, `apps/api/test/returns.e2e-spec.ts`, `apps/web/src/features/commerce/{customer-commerce-hub.tsx,checkout-review.test.tsx}`, `apps/admin/src/app/{layout.tsx,returns/page.tsx}` và file tiến độ này.
 
-## Phase 7–9
+## Phase 7 — Kho, ảnh sản phẩm, CSKH và SEO
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract thêm `discontinued`, ngưỡng cảnh báo kho, gallery ảnh, SupportTicket và UploadPurpose. API lưu/đọc ngưỡng theo sản phẩm/biến thể, ẩn sản phẩm không active ở storefront/catalog/search, chuyển thao tác xóa sang lưu trữ để đơn cũ còn snapshot. Admin có bộ lọc sắp hết/hết hàng, form trạng thái/ngưỡng/biến thể, cảnh báo SKU trùng, tải nhiều ảnh, kéo thả và chọn ảnh bìa.
+- `UploadsModule` nhận multipart tối đa 5 MB, kiểm magic bytes JPEG/PNG/WebP, kích thước tối đa 4096 px mỗi chiều, decode và re-encode bằng sharp để bỏ metadata. Local disk chỉ cho dev/test với đường dẫn giới hạn; production yêu cầu S3-compatible và URL CDN HTTPS. JSON body limit giảm còn 256 KB; ảnh local loại khỏi Git.
+- `SupportModule` lưu phiếu MongoDB, gửi email xác nhận bằng outbox, giới hạn 5 yêu cầu/15 phút/IP. Admin xem và cập nhật trạng thái. Web thêm liên hệ, FAQ, giao hàng, đổi trả, bảo mật; Footer liên kết; metadata sản phẩm động, sitemap và robots.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 70/70 test pass (shared 9, API 44, web 9, admin 8).
+- `npm run test:e2e -w @handmade/api`: 10/10 suites, 40/40 test pass trên `handmade_test`, gồm upload 3 định dạng/ảnh giả/SVG/quá 5 MB, ẩn sản phẩm, đơn cũ, rate limit và RBAC phiếu hỗ trợ.
+- `npm run build`: 4/4 workspace pass.
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` — chưa có S3/R2/CDN thật, SMTP/Resend thật hoặc HTTPS staging; luồng ảnh và email mới chỉ kiểm chứng tự động bằng local disk/outbox.
+
+**Files đã làm:** `packages/shared-types/src/{catalog.ts,commerce.ts,support.ts,index.ts}`, `apps/api/src/modules/{uploads/,support/,products/product.schema.ts,products/products.repository.ts}`, `apps/api/src/{app.module.ts,main.ts,config/environment.ts}`, `apps/api/test/phase7.e2e-spec.ts`, `apps/admin/src/{app/layout.tsx,app/products/page.tsx,app/support/page.tsx,features/products/}`, `apps/web/src/{app/layout.tsx,app/robots.ts,app/sitemap.ts,app/(shop)/contact/,app/(shop)/faq/,app/(shop)/policies/,app/(shop)/products/[slug]/page.tsx}`, `.env.example`, `.gitignore`, `apps/api/package.json`, `package-lock.json` và file tiến độ này.
+
+## Phase 8–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
@@ -141,7 +157,7 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 | 4 — Giao hàng, COD | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-4)` — xem `git log --oneline` |
 | 5 — Email | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-5)` — xem `git log --oneline` |
 | 6 — Checkout, đổi trả | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-6)` — xem `git log --oneline` |
-| 7 — Kho, ảnh, CSKH | PENDING | PENDING_EXTERNAL_ENV | — |
+| 7 — Kho, ảnh, CSKH | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-7)` — xem `git log --oneline` |
 | 8 — GHN | PENDING | PENDING_EXTERNAL_ENV | — |
 | 9 — Vận hành | PENDING | PENDING_EXTERNAL_ENV | — |
 

@@ -34,7 +34,7 @@ export function configureApiApp(app: INestApplication): INestApplication {
   const config = loadEnvironment();
   const limiter = app.get(RedisKeyValueService);
   const rateNamespace = process.env.NODE_ENV === 'test' ? `test:${randomUUID()}` : 'live';
-  (app as NestExpressApplication).useBodyParser('json', { limit: '1100kb' });
+  (app as NestExpressApplication).useBodyParser('json', { limit: '256kb' });
   app.use((_request: unknown, response: { setHeader(name: string, value: string): void }, next: () => void) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Frame-Options', 'DENY');
@@ -53,7 +53,7 @@ export function configureApiApp(app: INestApplication): INestApplication {
         response.status(429).json({ message: 'Quá nhiều yêu cầu, vui lòng thử lại sau' });
         return;
       }
-      const routeLimits: Record<string, number> = { '/api/v1/auth/login': 5, '/api/v1/auth/register': 30, '/api/v1/auth/forgot-password': 5, '/api/v1/auth/resend-verification': 5 };
+      const routeLimits: Record<string, number> = { '/api/v1/auth/login': 5, '/api/v1/auth/register': 30, '/api/v1/auth/forgot-password': 5, '/api/v1/auth/resend-verification': 5, '/api/v1/support/tickets': 5 };
       const limit = routeLimits[path];
       if (limit && request.body && (path !== '/api/v1/auth/login' || typeof request.body.email === 'string')) {
         const identity = path === '/api/v1/auth/login' ? String(request.body.email).trim().toLowerCase() : '';

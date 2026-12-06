@@ -86,7 +86,7 @@ export default function AdminProductsPage() {
   async function handleDelete(product: ProductSummary) {
     try {
       await deleteAdminProduct(product.id, undefined, session?.accessToken);
-      setFeedback(`Đã xóa sản phẩm "${product.name}"`);
+      setFeedback(`Đã lưu trữ sản phẩm "${product.name}"`);
       await refreshProducts();
     } catch (error) {
       setFeedback((error as Error).message);
@@ -231,6 +231,7 @@ export default function AdminProductsPage() {
           initialProduct={editingProduct}
           categories={categories}
           onSubmit={handleFormSubmit}
+          accessToken={session.accessToken}
           onCancel={() => {
             setEditingProduct(null);
             setShowForm(false);

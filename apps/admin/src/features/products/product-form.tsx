@@ -9,6 +9,7 @@ import {
   type ProductType,
   type ProductVariant,
   type ProductSummary,
+  type ProductStatus,
   type VisualTheme,
 } from '@handmade/shared-types';
 
@@ -24,6 +25,7 @@ export interface ProductFormProps {
   categories?: CategorySummary[];
   onSubmit: (payload: CreateProductInput) => void | Promise<void>;
   onCancel?: () => void;
+  accessToken?: string;
 }
 
 type VariantFields = Omit<ProductVariant, 'stock' | 'priceVnd'> & { stock: string; priceVnd: string };
@@ -31,7 +33,7 @@ const defaultVariant: VariantFields = {
   sku: '', color: 'Cam san hô', weightOrSize: '125g', stock: '24', priceVnd: '',
 };
 
-export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: ProductFormProps) {
+export function ProductForm({ initialProduct, categories, onSubmit, onCancel, accessToken }: ProductFormProps) {
   const [code, setCode] = useState(initialProduct?.code ?? '');
   const [slug, setSlug] = useState(initialProduct?.slug ?? '');
   const [name, setName] = useState(initialProduct?.name ?? '');
@@ -40,6 +42,10 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
     initialProduct ? String(initialProduct.priceVnd) : '',
   );
   const [stockInput, setStockInput] = useState(initialProduct ? String(initialProduct.stock) : '');
+  const [lowStockInput, setLowStockInput] = useState(String(initialProduct?.lowStockThreshold ?? 5));
+  const [status, setStatus] = useState<ProductStatus>(initialProduct?.status ?? 'active');
+  const [imageUrls, setImageUrls] = useState<string[]>(initialProduct?.imageUrls ?? (initialProduct?.imageUrl ? [initialProduct.imageUrl] : []));
+  const [uploading, setUploading] = useState(false);
   const [visualTheme, setVisualTheme] = useState<VisualTheme>(
     initialProduct?.visualTheme ?? 'coral',
   );
@@ -50,6 +56,8 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
   const [videoUrl, setVideoUrl] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const category = categories?.find((entry) => entry.slug === categorySlug);
+  const duplicateSkus = variants.map((variant, index) => variant.sku.trim() || `${code.trim() || 'SKU'}-V${index + 1}`)
+    .filter((sku, index, all) => all.indexOf(sku) !== index);
 
   useEffect(() => {
     setCode(initialProduct?.code ?? '');
@@ -58,6 +66,9 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
     setCategorySlug(initialProduct?.categorySlug ?? 'len-soi');
     setPriceVndInput(initialProduct ? String(initialProduct.priceVnd) : '');
     setStockInput(initialProduct ? String(initialProduct.stock) : '');
+    setLowStockInput(String(initialProduct?.lowStockThreshold ?? 5));
+    setStatus(initialProduct?.status ?? 'active');
+    setImageUrls(initialProduct?.imageUrls?.length ? initialProduct.imageUrls : initialProduct?.imageUrl ? [initialProduct.imageUrl] : []);
     setVisualTheme(initialProduct?.visualTheme ?? 'coral');
     setProductType(initialProduct?.productType ?? '');
     const detail = initialProduct && 'variants' in initialProduct ? initialProduct : null;
@@ -89,12 +100,14 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
       productType: productType || undefined,
       priceVnd,
       stock,
-      status: initialProduct?.status ?? 'active',
+      lowStockThreshold: Number(lowStockInput),
+      status,
       visualTheme,
       featured: initialProduct?.featured ?? false,
       ratingAverage: initialProduct?.ratingAverage ?? 4.9,
       ratingCount: initialProduct?.ratingCount ?? 0,
-      imageUrl: initialProduct?.imageUrl,
+      imageUrl: imageUrls[0],
+      imageUrls,
       tag: initialProduct?.tag,
       compareAtPriceVnd: initialProduct?.compareAtPriceVnd,
       shortDescription: detail?.shortDescription ?? '',
@@ -132,6 +145,29 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
     setVariants((current) => current.map((variant, id) => id === index ? { ...variant, ...changes } : variant));
   }
 
+  async function uploadImages(files: FileList | null) {
+    if (!files?.length) return;
+    if (!accessToken) { setErrorMessage('Cần đăng nhập quản trị để tải ảnh'); return; }
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (imageUrls.length >= 12) throw new Error('Tối đa 12 ảnh cho mỗi sản phẩm');
+        const body = new FormData(); body.set('purpose', 'product'); body.set('file', file);
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1'}/uploads/images`, {
+          method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body,
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message ?? 'Tải ảnh thất bại');
+        setImageUrls((current) => [...current, result.url]);
+      }
+    } catch (error) { setErrorMessage((error as Error).message); }
+    finally { setUploading(false); }
+  }
+
+  function moveImage(index: number, target: number) {
+    setImageUrls((current) => { const next = [...current]; const [item] = next.splice(index, 1); next.splice(target, 0, item!); return next; });
+  }
+
   return (
     <form className="admin-card" onSubmit={handleSubmit} noValidate>
       <div className="admin-card-head">
@@ -159,6 +195,7 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
           {errorMessage}
         </div>
       ) : null}
+      {duplicateSkus.length > 0 && <p role="alert" style={{ color: 'var(--danger)' }}>SKU trùng: {Array.from(new Set(duplicateSkus)).join(', ')}</p>}
 
       <div className="form-grid">
         <div className="field">
@@ -227,6 +264,14 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
             placeholder="124"
           />
         </div>
+        <label className="field">Ngưỡng sắp hết hàng<input type="number" min="0" value={lowStockInput}
+          onChange={(event) => setLowStockInput(event.target.value)} /></label>
+        <label className="field">Trạng thái
+          <select value={status} onChange={(event) => setStatus(event.target.value as ProductStatus)}>
+            <option value="active">Đang bán</option><option value="draft">Bản nháp</option>
+            <option value="archived">Lưu trữ</option><option value="discontinued">Ngừng bán</option>
+          </select>
+        </label>
         {category?.attributeTemplate?.map(({ key, label, type, options, required }) => {
           const value = String(attributes[key] ?? '');
           const change = (raw: string) => setAttributes((current) => ({
@@ -257,6 +302,22 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
           </>
         )}
       </div>
+      <section aria-label="Ảnh sản phẩm">
+        <h3>Ảnh sản phẩm</h3>
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="Tải ảnh sản phẩm"
+          disabled={uploading} onChange={(event) => { void uploadImages(event.target.files); event.target.value = ''; }} />
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
+          {imageUrls.map((url, index) => <div key={`${url}-${index}`} draggable
+            onDragStart={(event) => event.dataTransfer.setData('text/plain', String(index))}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => { event.preventDefault(); moveImage(Number(event.dataTransfer.getData('text/plain')), index); }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={url} alt={`Ảnh sản phẩm ${index + 1}`} width={100} height={100} style={{ objectFit: 'cover' }} />
+            <div><button type="button" className="mini-btn" onClick={() => moveImage(index, 0)} disabled={index === 0}>Ảnh bìa</button>
+              <button type="button" className="mini-btn" onClick={() => setImageUrls((current) => current.filter((_, id) => id !== index))}>Xóa</button></div>
+          </div>)}
+        </div>
+      </section>
       <h3>Biến thể và lô nhuộm</h3>
       {variants.map((variant, index) => (
         <fieldset className="form-grid" key={index}>
@@ -271,6 +332,8 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel }: 
             onChange={(event) => editVariant(index, { dyeLot: event.target.value })} /></label>
           <label className="field">Tồn kho biến thể<input type="number" min="0" value={variant.stock}
             onChange={(event) => editVariant(index, { stock: event.target.value })} /></label>
+          <label className="field">Ngưỡng sắp hết biến thể<input type="number" min="0" value={variant.lowStockThreshold ?? 5}
+            onChange={(event) => editVariant(index, { lowStockThreshold: Number(event.target.value) })} /></label>
           <label className="field">Giá biến thể (VND)<input type="number" min="0" value={variant.priceVnd}
             onChange={(event) => editVariant(index, { priceVnd: event.target.value })} /></label>
           <button type="button" className="mini-btn" onClick={() =>

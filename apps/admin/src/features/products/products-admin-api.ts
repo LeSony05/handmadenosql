@@ -20,7 +20,16 @@ export async function listAdminProducts(
   if (!response.ok) {
     throw new Error(`Không thể tải danh sách sản phẩm quản trị (HTTP ${response.status})`);
   }
-  return (await response.json()) as PaginatedProducts;
+  const first = (await response.json()) as PaginatedProducts;
+  const items = [...first.items];
+  for (let page = 2; page <= first.totalPages; page++) {
+    const next = await adminFetch(`${baseUrl.replace(/\/$/, '')}/products?limit=48&page=${page}`, {
+      cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!next.ok) throw new Error(`Không thể tải trang sản phẩm ${page} (HTTP ${next.status})`);
+    items.push(...((await next.json()) as PaginatedProducts).items);
+  }
+  return { ...first, items };
 }
 
 export async function createAdminProduct(

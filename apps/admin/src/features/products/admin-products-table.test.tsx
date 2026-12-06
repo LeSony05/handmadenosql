@@ -71,11 +71,11 @@ describe('AdminProductsTable', () => {
       />,
     );
 
-    const deleteButtons = screen.getAllByRole('button', { name: /Xóa/i });
+    const deleteButtons = screen.getAllByRole('button', { name: /^Lưu trữ$/i });
     fireEvent.click(deleteButtons[0]!);
 
     expect(onDelete).not.toHaveBeenCalled();
-    const confirmButton = screen.getByRole('button', { name: /Xác nhận xóa/i });
+    const confirmButton = screen.getByRole('button', { name: /Xác nhận lưu trữ/i });
     fireEvent.click(confirmButton);
 
     expect(onDelete).toHaveBeenCalledWith(sampleProducts[0]);

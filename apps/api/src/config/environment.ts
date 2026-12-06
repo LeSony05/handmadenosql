@@ -27,6 +27,14 @@ export interface ApiEnvironment {
   vnpayTmnCode?: string;
   vnpayHashSecret?: string;
   vnpayReturnUrl?: string;
+  storageDriver: 'local' | 's3';
+  storageLocalDir: string;
+  storagePublicUrl: string;
+  s3Endpoint?: string;
+  s3Region: string;
+  s3Bucket?: string;
+  s3AccessKeyId?: string;
+  s3SecretAccessKey?: string;
 }
 
 export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnvironment {
@@ -70,5 +78,13 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
     vnpayTmnCode: env.VNPAY_TMN_CODE,
     vnpayHashSecret: env.VNPAY_HASH_SECRET,
     vnpayReturnUrl: env.VNPAY_RETURN_URL,
+    storageDriver: env.STORAGE_DRIVER === 's3' ? 's3' : 'local',
+    storageLocalDir: env.STORAGE_LOCAL_DIR ?? './uploads',
+    storagePublicUrl: env.STORAGE_PUBLIC_URL ?? 'http://127.0.0.1:4000/api/v1/uploads/local',
+    s3Endpoint: env.S3_ENDPOINT,
+    s3Region: env.S3_REGION ?? 'auto',
+    s3Bucket: env.S3_BUCKET,
+    s3AccessKeyId: env.S3_ACCESS_KEY_ID,
+    s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
   };
 }
