@@ -1,6 +1,7 @@
 export interface ApiEnvironment {
   port: number;
   mongodbUri: string;
+  mongodbTestDatabase: string;
   redisUrl?: string;
   cassandraContactPoints?: string[];
   cassandraLocalDatacenter?: string;
@@ -24,6 +25,7 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
   return {
     port: Number(env.PORT ?? env.API_PORT ?? 4000),
     mongodbUri: env.MONGODB_URI ?? defaultMongoUri,
+    mongodbTestDatabase: env.MONGODB_TEST_DATABASE ?? 'handmade_test',
     redisUrl: env.REDIS_URL,
     cassandraContactPoints: contactPoints,
     cassandraLocalDatacenter: env.CASSANDRA_LOCAL_DATACENTER ?? env.CASSANDRA_DATACENTER,

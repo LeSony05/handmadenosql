@@ -24,6 +24,9 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
 
     app = configureApiApp(moduleRef.createNestApplication());
     await app.init();
+    await Promise.all([
+      Category, Product, User, Order, Review,
+    ].map((entity) => app.get<Model<unknown>>(getModelToken(entity.name)).init()));
   });
 
   afterEach(async () => {

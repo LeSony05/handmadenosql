@@ -9,7 +9,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --configLoader runner",
-    "test:e2e": "vitest run --configLoader runner --config vitest.e2e.config.ts"
+    "test:e2e": "node --env-file-if-exists=../../.env ../../scripts/run-api-e2e.mjs"
   },
   "dependencies": {
     "@handmade/shared-types": "*",
