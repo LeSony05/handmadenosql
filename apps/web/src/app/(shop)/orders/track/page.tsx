@@ -23,7 +23,8 @@ interface TrackedOrder {
   paymentMethod: string;
   codStatus?: string;
   shipping?: { carrierName: string; serviceName: string; trackingNumber: string;
-    estimatedDeliveryDate: string; deliveryAttempts: number } | null;
+    estimatedDeliveryDate: string; deliveryAttempts: number;
+    trackingEvents?: Array<{ status: string; time: string; description?: string }> } | null;
   totalVnd: number;
   createdAt: string;
   recipientCity: string;
@@ -195,6 +196,11 @@ function OrderTrackContent() {
               {order.shipping.trackingNumber && <p>Mã vận đơn: {order.shipping.trackingNumber}</p>}
               {order.shipping.estimatedDeliveryDate && <p>Dự kiến giao: {order.shipping.estimatedDeliveryDate}</p>}
               {order.shipping.deliveryAttempts > 1 && <p>Đã thử giao {order.shipping.deliveryAttempts} lần</p>}
+              {order.shipping.trackingEvents?.length ? <ol aria-label="Hành trình vận chuyển">
+                {order.shipping.trackingEvents.map((event, index) => <li key={`${event.time}-${index}`}>
+                  {new Date(event.time).toLocaleString('vi-VN')} · {event.description || event.status}
+                </li>)}
+              </ol> : null}
               {order.paymentMethod === 'COD' && <p>Thu hộ COD: {order.codStatus === 'REMITTED_TO_SHOP' ? 'Đã đối soát về shop' :
                 order.codStatus === 'COLLECTED_BY_CARRIER' ? 'Đơn vị vận chuyển đã thu, đang chờ đối soát' : 'Chưa thu/đối soát'}</p>}
             </div>}

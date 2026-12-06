@@ -147,6 +147,28 @@ export default function AdminOrdersPage() {
     } catch (error) { setFeedback((error as Error).message); }
   }
 
+  async function handleCreateShipment(orderCode: string, parcel: { weightGrams: number; lengthCm: number; widthCm: number; heightCm: number; manualTrackingNumber?: string }) {
+    try {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/shipment`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(parcel),
+      });
+      if (!response.ok) throw new Error(((await response.json()) as { message?: string }).message ?? 'Không thể tạo vận đơn');
+      setFeedback(`Đã tạo vận đơn cho ${orderCode}`);
+      await refreshAll();
+    } catch (error) { setFeedback((error as Error).message); }
+  }
+
+  async function handlePrintShipmentLabel(orderCode: string) {
+    try {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/shipment-label`, {
+        method: 'POST', headers,
+      });
+      if (!response.ok) throw new Error(((await response.json()) as { message?: string }).message ?? 'Không thể in nhãn');
+      const { url } = (await response.json()) as { url: string };
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (error) { setFeedback((error as Error).message); }
+  }
+
   async function handleSyncRatings() {
     try {
       const res = await adminFetch(`${DEFAULT_API_BASE}/reviews/sync-ratings`, { method: 'POST', headers });
@@ -230,6 +252,8 @@ export default function AdminOrdersPage() {
         users={users}
         analytics={analytics}
         onUpdateOrderStatus={handleUpdateOrderStatus}
+        onCreateShipment={handleCreateShipment}
+        onPrintShipmentLabel={handlePrintShipmentLabel}
         onReplyReview={handleReplyReview}
         onSyncRatings={handleSyncRatings}
         onReconcilePayment={handleReconcilePayment}

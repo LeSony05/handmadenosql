@@ -138,7 +138,7 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatu
   CRAFTING: ['PACKAGING', 'CANCELLED'],
   PACKAGING: ['SHIPPING'],
   SHIPPING: ['DELIVERED', 'DELIVERY_FAILED', 'RETURNED'],
-  DELIVERY_FAILED: ['SHIPPING', 'RETURNED'],
+  DELIVERY_FAILED: ['SHIPPING', 'DELIVERED', 'RETURNED'],
   DELIVERED: ['COMPLETED'],
   RETURNED: [],
   COMPLETED: [],
@@ -192,7 +192,7 @@ export type VoucherDto = z.infer<typeof VoucherSchema>;
 
 export const PaymentMethodSchema = z.enum(['COD', 'VNPAY_QR']);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
-export const CarrierCodeSchema = z.enum(['STANDARD', 'EXPRESS']);
+export const CarrierCodeSchema = z.enum(['STANDARD', 'EXPRESS', 'GHN']);
 export type CarrierCode = z.infer<typeof CarrierCodeSchema>;
 export const ShippingSelectionSchema = z.object({
   carrierCode: CarrierCodeSchema,
@@ -204,6 +204,7 @@ export const ShippingSelectionSchema = z.object({
   lastDeliveryFailureReason: z.string().max(300).optional(),
   deliveredAt: z.string().datetime().optional(),
   returnedAt: z.string().datetime().optional(),
+  trackingEvents: z.array(z.object({ status: z.string().min(1), time: z.string().datetime(), description: z.string().optional() })).optional(),
 });
 export type ShippingSelection = z.infer<typeof ShippingSelectionSchema>;
 export const CodStatusSchema = z.enum(['NOT_APPLICABLE', 'PENDING_COLLECTION', 'COLLECTED_BY_CARRIER', 'REMITTED_TO_SHOP', 'FAILED']);
@@ -217,6 +218,40 @@ export const ShippingQuoteSchema = z.object({
   leadTimeDays: z.number().int().nonnegative(),
 });
 export type ShippingQuote = z.infer<typeof ShippingQuoteSchema>;
+export const GhnAddressSchema = z.object({
+  provinceName: z.string().trim().min(2),
+  districtName: z.string().trim().min(2).optional(),
+  wardName: z.string().trim().min(2),
+  street: z.string().trim().min(3),
+  districtId: z.number().int().positive().optional(),
+  wardCode: z.string().trim().min(1).optional(),
+  wardIdV2: z.number().int().positive().optional(),
+});
+export type GhnAddress = z.infer<typeof GhnAddressSchema>;
+export const GhnQuoteInputSchema = z.object({
+  address: GhnAddressSchema,
+  weightGrams: z.number().int().min(1).max(50000),
+  lengthCm: z.number().int().min(1).max(200),
+  widthCm: z.number().int().min(1).max(200),
+  heightCm: z.number().int().min(1).max(200),
+  insuranceValueVnd: z.number().int().nonnegative().max(5000000).default(0),
+});
+export type GhnQuoteInput = z.infer<typeof GhnQuoteInputSchema>;
+export const CreateShipmentInputSchema = z.object({
+  weightGrams: z.number().int().min(1).max(50000),
+  lengthCm: z.number().int().min(1).max(200),
+  widthCm: z.number().int().min(1).max(200),
+  heightCm: z.number().int().min(1).max(200),
+  requiredNote: z.enum(['KHONGCHOXEMHANG', 'CHOXEMHANGKHONGTHU', 'CHOTHUHANG']).default('CHOXEMHANGKHONGTHU'),
+  manualTrackingNumber: z.string().trim().min(3).max(80).optional(),
+});
+export type CreateShipmentInput = z.infer<typeof CreateShipmentInputSchema>;
+export const GhnWebhookSchema = z.object({
+  ShopID: z.number().int(), OrderCode: z.string().min(1), ClientOrderCode: z.string(),
+  Type: z.string().min(1), Time: z.string().datetime(), Status: z.string().min(1),
+  Description: z.string().optional(), Reason: z.string().optional(), CODAmount: z.number().int().nonnegative().optional(),
+});
+export type GhnWebhook = z.infer<typeof GhnWebhookSchema>;
 export const ShippingQuoteResponseSchema = z.object({ quotes: z.array(ShippingQuoteSchema).min(1) });
 export const PaymentStatusSchema = z.enum(['PENDING', 'PAID', 'FAILED', 'EXPIRED']);
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
@@ -390,6 +425,7 @@ export const UpdateOrderStatusInputSchema = z.object({
   note: z.string().trim().max(300).optional(),
   craftingAssignedTo: CraftingAssignmentSchema.optional(),
   trackingNumber: z.string().trim().min(3).max(80).optional(),
+  estimatedDeliveryDate: z.string().date().optional(),
   carrierCode: CarrierCodeSchema.optional(),
   deliveryFailureReason: z.string().trim().min(3).max(300).optional(),
   restockReturnedItems: z.boolean().optional(),

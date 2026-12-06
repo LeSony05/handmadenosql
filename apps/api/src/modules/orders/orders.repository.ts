@@ -41,6 +41,7 @@ export interface UpdateOrderStatusMeta {
   note?: string;
   craftingAssignedTo?: CraftingAssignment;
   trackingNumber?: string;
+  estimatedDeliveryDate?: string;
   carrierCode?: CarrierCode;
   deliveryFailureReason?: string;
   restockReturnedItems?: boolean;
@@ -530,8 +531,9 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
       setPayload.trackingNumber = meta?.trackingNumber ?? existing.shipping?.trackingNumber ?? existing.trackingNumber;
       setPayload.shipping = { ...existing.shipping, trackingNumber: setPayload.trackingNumber,
         carrierCode: meta?.carrierCode ?? existing.shipping?.carrierCode ?? 'STANDARD',
-        carrierName: existing.shipping?.carrierName ?? 'Mây & Len',
-        serviceName: existing.shipping?.serviceName ?? 'Giao tiêu chuẩn',
+        carrierName: meta?.carrierCode === 'GHN' ? 'Giao Hàng Nhanh' : existing.shipping?.carrierName ?? 'Mây & Len',
+        serviceName: meta?.carrierCode === 'GHN' ? 'GHN' : existing.shipping?.serviceName ?? 'Giao tiêu chuẩn',
+        estimatedDeliveryDate: meta?.estimatedDeliveryDate ?? existing.shipping?.estimatedDeliveryDate,
         deliveryAttempts: (existing.shipping?.deliveryAttempts ?? 0) + 1 };
     }
     if (status === 'DELIVERY_FAILED') setPayload.shipping = { ...existing.shipping,

@@ -12,6 +12,8 @@ import {
 } from '@handmade/shared-types';
 
 export interface AdminOrdersManagerProps {
+  onCreateShipment?: (orderCode: string, parcel: { weightGrams: number; lengthCm: number; widthCm: number; heightCm: number; manualTrackingNumber?: string }) => Promise<void> | void;
+  onPrintShipmentLabel?: (orderCode: string) => Promise<void> | void;
   orders: OrderDetail[];
   reviews?: ReviewSummary[];
   users?: UserProfile[];
@@ -50,6 +52,8 @@ export function AdminOrdersManager({
   users = [],
   analytics = null,
   onUpdateOrderStatus,
+  onCreateShipment,
+  onPrintShipmentLabel,
   onReplyReview,
   onSyncRatings,
   onReconcilePayment,
@@ -61,6 +65,7 @@ export function AdminOrdersManager({
   const [selectedArtisans, setSelectedArtisans] = useState<Record<string, string>>({});
   const [completionDates, setCompletionDates] = useState<Record<string, string>>({});
   const [trackingNumbers, setTrackingNumbers] = useState<Record<string, string>>({});
+  const [parcels, setParcels] = useState<Record<string, { weightGrams: number; lengthCm: number; widthCm: number; heightCm: number }>>({});
   const [carrierCodes, setCarrierCodes] = useState<Record<string, 'STANDARD' | 'EXPRESS'>>({});
   const [deliveryFailureReasons, setDeliveryFailureReasons] = useState<Record<string, string>>({});
   const artisans = users.filter(({ role, status }) => role === 'artisan' && status === 'active');
@@ -100,8 +105,19 @@ export function AdminOrdersManager({
 
   function shippingActions(order: OrderDetail) {
     const trackingNumber = trackingNumbers[order.orderCode]?.trim() ?? '';
+    const parcel = parcels[order.orderCode] ?? { weightGrams: 500, lengthCm: 20, widthCm: 15, heightCm: 10 };
     return (
       <div className="field">
+        {onCreateShipment && order.status === 'PACKAGING' && <>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(['weightGrams', 'lengthCm', 'widthCm', 'heightCm'] as const).map((key) =>
+              <label key={key}>{key === 'weightGrams' ? 'Khối lượng (g)' : `${key.replace('Cm', '')} (cm)`}
+                <input type="number" min="1" value={parcel[key]} style={{ width: 90 }} onChange={(event) =>
+                  setParcels((current) => ({ ...current, [order.orderCode]: { ...parcel, [key]: Number(event.target.value) } }))} /></label>)}
+          </div>
+          <button type="button" className="mini-btn" onClick={() => void onCreateShipment(order.orderCode,
+            { ...parcel, manualTrackingNumber: trackingNumber || undefined })}>Tạo vận đơn GHN</button>
+        </>}
         <label>Đơn vị/Gói vận chuyển
           <select value={carrierCodes[order.orderCode] ?? order.shipping?.carrierCode ?? 'STANDARD'} onChange={(event) =>
             setCarrierCodes((current) => ({ ...current, [order.orderCode]: event.target.value as 'STANDARD' | 'EXPRESS' }))}>
@@ -380,6 +396,8 @@ export function AdminOrdersManager({
                           onClick={() => onUpdateOrderStatus(order.orderCode, 'DELIVERY_FAILED', {
                             deliveryFailureReason: deliveryFailureReasons[order.orderCode] })}>Giao thất bại</button></>
                       ) : null}
+                      {order.shipping?.carrierCode === 'GHN' && onPrintShipmentLabel &&
+                        <button type="button" className="mini-btn" onClick={() => void onPrintShipmentLabel(order.orderCode)}>In nhãn GHN</button>}
                       {order.status === 'DELIVERY_FAILED' && <>
                         {shippingActions(order)}
                         <button type="button" className="mini-btn" onClick={() =>

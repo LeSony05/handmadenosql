@@ -147,7 +147,23 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/{catalog.ts,commerce.ts,support.ts,index.ts}`, `apps/api/src/modules/{uploads/,support/,products/product.schema.ts,products/products.repository.ts}`, `apps/api/src/{app.module.ts,main.ts,config/environment.ts}`, `apps/api/test/phase7.e2e-spec.ts`, `apps/admin/src/{app/layout.tsx,app/products/page.tsx,app/support/page.tsx,features/products/}`, `apps/web/src/{app/layout.tsx,app/robots.ts,app/sitemap.ts,app/(shop)/contact/,app/(shop)/faq/,app/(shop)/policies/,app/(shop)/products/[slug]/page.tsx}`, `.env.example`, `.gitignore`, `apps/api/package.json`, `package-lock.json` và file tiến độ này.
 
-## Phase 8–9
+## Phase 8 — GHN API, vận đơn và webhook
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract thêm mã hãng `GHN`, thông tin kiện hàng, địa chỉ GHN, webhook và hành trình vận chuyển. API có `CarrierPort`, `GhnCarrierAdapter` và `ManualCarrierAdapter`. GHN dùng môi trường staging mặc định và chỉ bật qua env; gọi API tính phí, leadtime cho địa chỉ cũ, tạo vận đơn với `client_order_code` là mã đơn để retry an toàn, hủy, tra cứu và tạo URL in nhãn A5. Với địa chỉ 2 cấp mới, GHN `leadtime` v2 chưa hỗ trợ mã phường mới nên ETA báo giá dùng ước tính thận trọng 5 ngày; ETA vận đơn thực lấy từ GHN khi tạo thành công. Danh mục tỉnh/quận/phường cũ và tỉnh/phường mới được cache Redis 24 giờ. Khi timeout/5xx báo giá dùng giá thủ công; tạo vận đơn có thể dùng mã vận đơn thủ công do Admin nhập.
+- Admin chỉ tạo vận đơn khi đơn `PACKAGING`, nhập kích thước/khối lượng, nhận mã GHN + ETA và chuyển `SHIPPING`; có nút in nhãn GHN. Web hiển thị lịch sử hành trình. Webhook yêu cầu custom header `x-ghn-webhook-token` trùng secret và đúng ShopID, kiểm mã vận đơn, xử lý trùng theo `OrderCode + Type + Time` bằng cập nhật MongoDB có điều kiện; ánh xạ vận chuyển, thất bại, giao thành công và hoàn hàng; COD chuyển `COLLECTED_BY_CARRIER` khi giao thành công. Hoàn hàng không tự nhập kho.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 74/74 test pass (shared 9, API 48, web 9, admin 8).
+- `npm run test:e2e -w @handmade/api`: 11/11 suites, 44/44 test pass trên `handmade_test`, gồm webhook sai token/shop/tracking, lặp, toàn bộ trạng thái chính, COD, tạo vận đơn và fallback.
+- `npm run build`: 4/4 workspace pass.
+- Đối chiếu endpoint và payload với [GHN Developer Create Order](https://developer.ghn.vn/en/docs/order/create), [Calculate Fee](https://developer.ghn.vn/en/docs/order/calculate-fee), [Order Status Callback](https://developer.ghn.vn/en/docs/webhook/callback-order-status) và [Print Order](https://developer.ghn.vn/en/docs/order/print).
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` — chưa có GHN token, ShopId, webhook custom header, tài khoản staging và HTTPS callback; chỉ có mock API + E2E nội bộ.
+
+**Files đã làm:** `packages/shared-types/src/commerce.ts`, `.env.example`, `apps/api/src/config/environment.ts`, `apps/api/src/modules/shipping/{shipping.module.ts,shipping.controller.ts,shipping-webhook.controller.ts,shipping-webhook.service.ts,carriers/}`, `apps/api/src/modules/orders/{order.schema.ts,orders.controller.ts,orders.repository.ts,orders.service.ts}`, `apps/api/test/ghn.e2e-spec.ts`, `apps/admin/src/{app/orders/page.tsx,features/orders/admin-orders-manager.tsx}`, `apps/web/src/app/(shop)/orders/track/page.tsx` và file tiến độ này.
+
+## Phase 9 — Chưa bắt đầu
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
@@ -158,7 +174,7 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 | 5 — Email | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-5)` — xem `git log --oneline` |
 | 6 — Checkout, đổi trả | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-6)` — xem `git log --oneline` |
 | 7 — Kho, ảnh, CSKH | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-7)` — xem `git log --oneline` |
-| 8 — GHN | PENDING | PENDING_EXTERNAL_ENV | — |
+| 8 — GHN | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-8)` — xem `git log --oneline` |
 | 9 — Vận hành | PENDING | PENDING_EXTERNAL_ENV | — |
 
 Không chuyển Phase khi Phase hiện tại chưa có code, các test bắt buộc và toàn bộ lệnh kiểm chứng xanh.

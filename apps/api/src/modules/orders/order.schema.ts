@@ -65,6 +65,9 @@ export class Order {
   @Prop({ type: Object })
   shipping?: ShippingSelection;
 
+  @Prop({ type: [String], default: [] })
+  shippingEventKeys!: string[];
+
   @Prop({ type: String })
   codStatus?: CodStatus;
 

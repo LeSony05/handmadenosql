@@ -398,6 +398,7 @@ export class OrdersService {
       note: parsed.data.note,
       craftingAssignedTo: parsed.data.craftingAssignedTo,
       trackingNumber: parsed.data.trackingNumber,
+      estimatedDeliveryDate: parsed.data.estimatedDeliveryDate,
       carrierCode: parsed.data.carrierCode,
       deliveryFailureReason: parsed.data.deliveryFailureReason,
       restockReturnedItems: parsed.data.restockReturnedItems,

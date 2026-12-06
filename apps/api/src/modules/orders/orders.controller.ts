@@ -1,10 +1,14 @@
 import {
-  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Inject, Ip, NotFoundException,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, Inject, Ip, NotFoundException,
   Param, Patch, Post, Query, ServiceUnavailableException,
 } from '@nestjs/common';
 import { AuthService, type JwtClaims } from '../auth/auth.service.js';
 import { OrdersService } from './orders.service.js';
 import { VnpayService } from './vnpay.service.js';
+import { CreateShipmentInputSchema } from '@handmade/shared-types';
+import { GhnCarrierAdapter, CarrierTransientError } from '../shipping/carriers/ghn.adapter.js';
+import { ManualCarrierAdapter } from '../shipping/carriers/manual.adapter.js';
+import { loadEnvironment } from '../../config/environment.js';
 
 @Controller('orders')
 export class OrdersController {
@@ -12,6 +16,8 @@ export class OrdersController {
     @Inject(OrdersService) private readonly ordersService: OrdersService,
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(VnpayService) private readonly vnpay: VnpayService,
+    @Inject(GhnCarrierAdapter) private readonly ghn: GhnCarrierAdapter,
+    @Inject(ManualCarrierAdapter) private readonly manualCarrier: ManualCarrierAdapter,
   ) {}
 
   private async orderForActor(codeOrId: string, actor: JwtClaims) {
@@ -128,6 +134,37 @@ export class OrdersController {
     const actor = await this.auth.authenticate(authorization, 'customer', 'admin');
     await this.orderForActor(codeOrId, actor);
     return this.ordersService.cancelOrder(codeOrId, actor.role === 'admin' ? 'admin' : 'customer');
+  }
+
+  @Post(':codeOrId/shipment')
+  async createShipment(@Param('codeOrId') codeOrId: string, @Body() body: unknown,
+    @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'admin');
+    const order = await this.orderForActor(codeOrId, actor);
+    if (order.status === 'SHIPPING' && order.shipping?.carrierCode === 'GHN') return order;
+    if (order.status !== 'PACKAGING') throw new ConflictException('Chỉ tạo vận đơn khi đơn đã đóng gói');
+    const parsed = CreateShipmentInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Kích thước kiện hàng không hợp lệ');
+    let shipment;
+    try {
+      if (!loadEnvironment().ghnEnabled) throw new CarrierTransientError('GHN chưa được bật');
+      shipment = await this.ghn.createShipment(order, parsed.data);
+    } catch (error) {
+      if (!(error instanceof CarrierTransientError)) throw error;
+      if (!parsed.data.manualTrackingNumber) throw new ServiceUnavailableException('GHN tạm thời không hoạt động; nhập mã vận đơn thủ công để tiếp tục');
+      shipment = await this.manualCarrier.createShipment(order, parsed.data);
+    }
+    return this.ordersService.updateOrderStatus(codeOrId, { status: 'SHIPPING',
+      trackingNumber: shipment.trackingNumber, carrierCode: shipment.carrierCode,
+      estimatedDeliveryDate: shipment.estimatedDeliveryDate }, `admin:${actor.sub}`);
+  }
+
+  @Post(':codeOrId/shipment-label')
+  async shipmentLabel(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'admin');
+    const order = await this.orderForActor(codeOrId, actor);
+    if (order.shipping?.carrierCode !== 'GHN' || !order.trackingNumber) throw new ConflictException('Đơn chưa có vận đơn GHN');
+    return { url: await this.ghn.printLabelUrl(order.trackingNumber) };
   }
 
   @Patch(':codeOrId/status')

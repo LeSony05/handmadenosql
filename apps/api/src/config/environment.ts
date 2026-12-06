@@ -35,6 +35,11 @@ export interface ApiEnvironment {
   s3Bucket?: string;
   s3AccessKeyId?: string;
   s3SecretAccessKey?: string;
+  ghnEnabled: boolean;
+  ghnBaseUrl: string;
+  ghnToken?: string;
+  ghnShopId?: number;
+  ghnWebhookToken?: string;
 }
 
 export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnvironment {
@@ -86,5 +91,10 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
     s3Bucket: env.S3_BUCKET,
     s3AccessKeyId: env.S3_ACCESS_KEY_ID,
     s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    ghnEnabled: env.GHN_ENABLED === 'true',
+    ghnBaseUrl: env.GHN_BASE_URL ?? 'https://dev-online-gateway.ghn.vn/shiip/public-api',
+    ghnToken: env.GHN_TOKEN,
+    ghnShopId: env.GHN_SHOP_ID ? Number(env.GHN_SHOP_ID) : undefined,
+    ghnWebhookToken: env.GHN_WEBHOOK_TOKEN,
   };
 }
