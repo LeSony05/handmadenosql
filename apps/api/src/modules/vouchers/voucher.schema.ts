@@ -28,6 +28,21 @@ export class Voucher {
 
   @Prop({ type: Number, required: true, default: 0 })
   usedCount!: number;
+
+  @Prop({ type: Number, min: 1 })
+  usageLimit?: number;
+
+  @Prop({ type: Number, min: 1 })
+  perUserLimit?: number;
+
+  @Prop({ type: Date })
+  startsAt?: Date;
+
+  @Prop({ type: Date })
+  expiresAt?: Date;
+
+  @Prop({ type: [Object], default: [] })
+  usages!: Array<{ userId: string; orderCode: string }>;
 }
 
 export const VoucherSchema = SchemaFactory.createForClass(Voucher);

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  CreateOrderInputSchema,
   formatVnd,
   MAX_REVIEW_PHOTO_BYTES,
   type ActivityEvent,
@@ -44,6 +45,7 @@ export interface CustomerCommerceHubProps {
     phone: string;
     street: string;
     district: string;
+    ward: string;
     city: string;
   }) => Promise<OrderDetail> | OrderDetail;
   onCancelOrder?: (orderCode: string) => Promise<void> | void;
@@ -131,6 +133,7 @@ export function CustomerCommerceHub({
   const [phone, setPhone] = useState(initialSession?.user.phone ?? '');
   const [street, setStreet] = useState('');
   const [district, setDistrict] = useState('');
+  const [ward, setWard] = useState('');
   const [city, setCity] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'VNPAY_QR'>('COD');
   const [vnpayAvailable, setVnpayAvailable] = useState(false);
@@ -141,6 +144,13 @@ export function CustomerCommerceHub({
   const [vouchers, setVouchers] = useState<string[]>([]);
   const [voucherCode, setVoucherCode] = useState('');
   const [changingCart, setChangingCart] = useState(false);
+  const checkoutAttempt = useRef<{ payload: string; key: string } | null>(null);
+  const hasCustomization = cart.items.some((item) => item.customOptions &&
+    Object.values(item.customOptions).some((value) => typeof value === 'string' && value.trim().length > 0));
+
+  useEffect(() => {
+    if (hasCustomization && vnpayAvailable) setPaymentMethod('VNPAY_QR');
+  }, [hasCustomization, vnpayAvailable]);
 
   async function changeQuantity(item: CartItemSnapshot, quantity: number) {
     if (changingCart || !guestSessionId) return;
@@ -179,6 +189,7 @@ export function CustomerCommerceHub({
     setPhone('');
     setStreet('');
     setDistrict('');
+    setWard('');
     setCity('');
   }
 
@@ -210,6 +221,7 @@ export function CustomerCommerceHub({
     setPhone(address.phone);
     setStreet(address.street);
     setDistrict(address.district);
+    setWard(address.ward ?? '');
     setCity(address.city);
   }
 
@@ -219,7 +231,7 @@ export function CustomerCommerceHub({
       const response = await fetch(`${DEFAULT_API_BASE}/auth/addresses`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}` },
-        body: JSON.stringify({ label: addressLabel, recipientName, phone, street, district, city }),
+        body: JSON.stringify({ label: addressLabel, recipientName, phone, street, district, ward, city }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? 'Không lưu được địa chỉ.');
@@ -336,8 +348,8 @@ export function CustomerCommerceHub({
   async function handleCheckoutSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (placingOrder) return;
-    if (!recipientName.trim() || !phone.trim() || !street.trim()) {
-      setStatusMessage('Vui lòng điền đầy đủ thông tin nhận hàng COD');
+    if (!recipientName.trim() || !phone.trim() || !street.trim() || !ward.trim()) {
+      setStatusMessage('Vui lòng điền đầy đủ thông tin nhận hàng');
       return;
     }
 
@@ -347,6 +359,7 @@ export function CustomerCommerceHub({
         phone,
         street,
         district,
+        ward,
         city,
       });
       setOrders((prev) => [created, ...prev]);
@@ -358,35 +371,39 @@ export function CustomerCommerceHub({
     try {
       if (!session) throw new Error('Vui lòng đăng nhập trước khi đặt hàng.');
       if (!cart.items.length) throw new Error('Giỏ hàng đang trống.');
+      if (hasCustomization && paymentMethod === 'COD') throw new Error('Đơn cá nhân hóa cần thanh toán trước qua VNPAY.');
+      if (hasCustomization && !vnpayAvailable) throw new Error('VNPAY chưa sẵn sàng cho đơn cá nhân hóa.');
+      const payload = CreateOrderInputSchema.safeParse({
+        userId: session.user.id,
+        guestSessionId,
+        customerEmail: session.user.email,
+        paymentMethod,
+        ...(voucherCode ? { voucherCode } : {}),
+        shippingAddress: { recipientName, phone, street, district, ward, city },
+        items: cart.items.map((item) => ({
+          productSlug: item.productSlug,
+          variantSku: item.variantSku,
+          quantity: item.quantity,
+          ...(item.customOptions ? { customOptions: item.customOptions } : {}),
+        })),
+      });
+      if (!payload.success) throw new Error(payload.error.issues[0]?.message ?? 'Thông tin đơn hàng không hợp lệ');
+      const payloadJson = JSON.stringify(payload.data);
+      if (checkoutAttempt.current?.payload !== payloadJson) checkoutAttempt.current = {
+        payload: payloadJson, key: window.crypto.randomUUID(),
+      };
       const res = await fetch(`${DEFAULT_API_BASE}/orders`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}` },
-        body: JSON.stringify({
-          userId: session?.user.id,
-          guestSessionId,
-          customerEmail: session?.user.email ?? email,
-          paymentMethod,
-          ...(voucherCode ? { voucherCode } : {}),
-          shippingAddress: {
-            recipientName,
-            phone,
-            street,
-            district,
-            city,
-          },
-          items: cart.items.map((item) => ({
-            productSlug: item.productSlug,
-            variantSku: item.variantSku,
-            quantity: item.quantity,
-            ...(item.customOptions ? { customOptions: item.customOptions } : {}),
-          })),
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}`,
+          'Idempotency-Key': checkoutAttempt.current.key },
+        body: payloadJson,
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(err.message ?? 'Đặt hàng thất bại');
       }
       const created = (await res.json()) as OrderDetail;
+      checkoutAttempt.current = null;
       setOrders((prev) => [created, ...prev]);
       setCart(emptyCart('user', session.user.id));
       setVouchers((current) => current.filter((code) => code !== voucherCode));
@@ -628,6 +645,11 @@ export function CustomerCommerceHub({
                 />
               </label>
               <label>
+                Phường / Xã
+                <input aria-label="Phường Xã" value={ward} onChange={(e) => setWard(e.target.value)}
+                  style={{ width: '100%', minHeight: '40px', padding: '0 10px' }} />
+              </label>
+              <label>
                 Tỉnh / Thành phố
                 <input
                   aria-label="Tỉnh Thành phố"
@@ -645,10 +667,11 @@ export function CustomerCommerceHub({
                 onChange={(e) => setPaymentMethod(e.target.value as 'COD' | 'VNPAY_QR')}
                 style={{ width: '100%', minHeight: '40px', padding: '0 10px' }}
               >
-                <option value="COD">Thanh toán khi nhận hàng (COD)</option>
+                {!hasCustomization && <option value="COD">Thanh toán khi nhận hàng (COD)</option>}
                 {vnpayAvailable && <option value="VNPAY_QR">Thanh toán VNPAY QR (Sandbox)</option>}
               </select>
             </label>
+            {hasCustomization && <p className="muted">Đơn cá nhân hóa yêu cầu thanh toán trước qua VNPAY.</p>}
             {session && <div className="field">
               <label>Tên địa chỉ<input value={addressLabel} maxLength={60} placeholder="Nhà, văn phòng..."
                 onChange={(event) => setAddressLabel(event.target.value)} /></label>
@@ -669,7 +692,7 @@ export function CustomerCommerceHub({
             <p className="muted" style={{ margin: 0 }}>
               Tạm tính trước mã: {formatVnd(cart.totalVnd)}. Giảm giá được xác nhận khi đặt hàng.
             </p>
-            <button type="submit" className="btn btn-primary" disabled={placingOrder}>
+            <button type="submit" className="btn btn-primary" disabled={placingOrder || (hasCustomization && !vnpayAvailable)}>
               Đặt hàng {paymentMethod}
             </button>
           </form>

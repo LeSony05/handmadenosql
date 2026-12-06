@@ -1,6 +1,6 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, type FilterQuery, type Model } from 'mongoose';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, type ClientSession, type Connection, type FilterQuery, type Model } from 'mongoose';
 import type {
   CraftingAssignment,
   CraftingProgress,
@@ -12,6 +12,8 @@ import type {
   ProductVariant,
   VisualTheme,
 } from '@handmade/shared-types';
+import { ORDER_TRANSITIONS as allowedTransitions } from '@handmade/shared-types';
+import { VouchersService } from '../vouchers/vouchers.module.js';
 import { Product, type ProductDocument } from '../products/product.schema.js';
 import { Order, type OrderDocument } from './order.schema.js';
 import { Review, type ReviewDocument } from '../reviews/review.schema.js';
@@ -32,17 +34,20 @@ export interface AuthoritativeProductSnapshot {
 
 export interface UpdateOrderStatusMeta {
   actor?: string;
+  actorRole?: 'customer' | 'admin' | 'artisan';
   note?: string;
   craftingAssignedTo?: CraftingAssignment;
   trackingNumber?: string;
 }
 
 export interface OrdersRepositoryPort {
-  getAuthoritativeProduct(slug: string): Promise<AuthoritativeProductSnapshot | null>;
-  reserveStockAtomically(slug: string, quantity: number, variantSku?: string): Promise<boolean>;
-  restoreStockAtomically(slug: string, quantity: number, variantSku?: string): Promise<void>;
-  createOrder(order: Omit<OrderDetail, 'id'>): Promise<OrderDetail>;
+  getAuthoritativeProduct(slug: string, session?: ClientSession): Promise<AuthoritativeProductSnapshot | null>;
+  reserveStockAtomically(slug: string, quantity: number, variantSku?: string, session?: ClientSession): Promise<boolean>;
+  restoreStockAtomically(slug: string, quantity: number, variantSku?: string, session?: ClientSession): Promise<void>;
+  createOrder(order: Omit<OrderDetail, 'id'>, session?: ClientSession): Promise<OrderDetail>;
   findByCodeOrId(codeOrId: string): Promise<OrderDetail | null>;
+  findByIdempotency?(userId: string, key: string): Promise<OrderDetail | null>;
+  withTransaction?<T>(work: (session?: ClientSession) => Promise<T>): Promise<T>;
   findAll(userId?: string): Promise<OrderDetail[]>;
   markCancelledAndRestoreOnce(codeOrId: string, meta?: UpdateOrderStatusMeta): Promise<OrderDetail | null>;
   updateStatus(
@@ -54,14 +59,16 @@ export interface OrdersRepositoryPort {
   recordVnpayPayment?(id: string, transactionNo: string, successful: boolean): Promise<boolean>;
   findByArtisan?(id: string): Promise<OrderDetail[]>;
   updateCraftingProgress?(id: string, progress: CraftingProgress, actor: string): Promise<OrderDetail>;
-  claimVoucher?(userId: string, voucherCode: string, orderCode: string): Promise<boolean>;
-  releaseVoucher?(voucherCode: string, orderCode: string): Promise<void>;
+  claimVoucher?(userId: string, voucherCode: string, orderCode: string, session?: ClientSession): Promise<boolean>;
+  releaseVoucher?(voucherCode: string, orderCode: string, session?: ClientSession): Promise<void>;
 }
 
 function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
   return {
     id: String(doc._id),
     orderCode: doc.orderCode,
+    idempotencyKey: doc.idempotencyKey,
+    requestFingerprint: doc.requestFingerprint,
     userId: doc.userId,
     customerEmail: doc.customerEmail,
     status: doc.status,
@@ -85,6 +92,7 @@ function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
 
 @Injectable()
 export class MongooseOrdersRepository implements OrdersRepositoryPort {
+  private readonly logger = new Logger(MongooseOrdersRepository.name);
   constructor(
     @InjectModel(Order.name)
     private readonly orderModel: Model<OrderDocument>,
@@ -94,14 +102,18 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     private readonly cache: RedisKeyValueStorePort,
     @InjectModel(Review.name)
     private readonly reviewModel: Model<ReviewDocument>,
+    @InjectConnection()
+    private readonly connection: Connection,
+    @Inject(VouchersService)
+    private readonly vouchersService: VouchersService,
   ) {}
 
   private async invalidateProduct(slug: string) {
     await this.cache.del(`cache:product:${slug}`).catch(() => undefined);
   }
 
-  async getAuthoritativeProduct(slug: string): Promise<AuthoritativeProductSnapshot | null> {
-    const doc = await this.productModel.findOne({ slug, status: { $nin: ['draft', 'archived'] } }).lean().exec();
+  async getAuthoritativeProduct(slug: string, session?: ClientSession): Promise<AuthoritativeProductSnapshot | null> {
+    const doc = await this.productModel.findOne({ slug, status: { $nin: ['draft', 'archived'] } }).session(session ?? null).lean().exec();
     if (!doc) return null;
     return {
       id: String(doc._id),
@@ -119,6 +131,7 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     slug: string,
     quantity: number,
     variantSku?: string,
+    session?: ClientSession,
   ): Promise<boolean> {
     if (variantSku) {
       const updatedVariant = await this.productModel
@@ -140,7 +153,7 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
               'variants.$.stock': -quantity,
             },
           },
-          { new: true },
+          { new: true, session },
         )
         .lean()
         .exec();
@@ -157,7 +170,7 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
           'variants.0': { $exists: false },
         },
         { $inc: { stock: -quantity } },
-        { new: true },
+        { new: true, session },
       )
       .lean()
       .exec();
@@ -170,12 +183,14 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     slug: string,
     quantity: number,
     variantSku?: string,
+    session?: ClientSession,
   ): Promise<void> {
     if (variantSku) {
       const restoredVariant = await this.productModel
         .findOneAndUpdate(
           { slug, 'variants.sku': variantSku },
           { $inc: { stock: quantity, 'variants.$.stock': quantity } },
+          { session },
         )
         .lean()
         .exec();
@@ -186,29 +201,55 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     }
 
     await this.productModel
-      .findOneAndUpdate({ slug }, { $inc: { stock: quantity } })
+      .findOneAndUpdate({ slug }, { $inc: { stock: quantity } }, { session })
       .lean()
       .exec();
     await this.invalidateProduct(slug);
   }
 
-  async createOrder(order: Omit<OrderDetail, 'id'>): Promise<OrderDetail> {
-    const created = await this.orderModel.create(order);
+  async createOrder(order: Omit<OrderDetail, 'id'>, session?: ClientSession): Promise<OrderDetail> {
+    const [created] = await this.orderModel.create([order], { session });
+    if (!created) throw new Error('Không thể tạo đơn hàng');
     return toOrderDetail(created.toObject() as Order & { _id: unknown });
   }
 
-  async claimVoucher(userId: string, voucherCode: string, orderCode: string): Promise<boolean> {
+  async findByIdempotency(userId: string, key: string): Promise<OrderDetail | null> {
+    const doc = await this.orderModel.findOne({ userId, idempotencyKey: key }).lean().exec();
+    return doc ? toOrderDetail(doc as Order & { _id: unknown }) : null;
+  }
+
+  async withTransaction<T>(work: (session?: ClientSession) => Promise<T>): Promise<T> {
+    const db = this.connection.db;
+    if (!db) throw new Error('MongoDB chưa sẵn sàng');
+    const hello = await db.admin().command({ hello: 1 });
+    if (!hello.setName) {
+      this.logger.warn('MongoDB không có replica set; checkout dùng hoàn tác từng bước');
+      return work();
+    }
+    const session = await this.connection.startSession();
+    try {
+      const result = await session.withTransaction(() => work(session));
+      if (result === undefined) throw new Error('Giao dịch đơn hàng không trả về kết quả');
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async claimVoucher(userId: string, voucherCode: string, orderCode: string, session?: ClientSession): Promise<boolean> {
     const result = await this.reviewModel.updateOne(
       { _id: voucherCode.slice(4), userId, voucherOrderCode: { $exists: false } },
       { $set: { voucherOrderCode: orderCode } },
+      { session },
     ).exec();
     return result.modifiedCount === 1;
   }
 
-  async releaseVoucher(voucherCode: string, orderCode: string): Promise<void> {
+  async releaseVoucher(voucherCode: string, orderCode: string, session?: ClientSession): Promise<void> {
     await this.reviewModel.updateOne(
       { _id: voucherCode.slice(4), voucherOrderCode: orderCode },
       { $unset: { voucherOrderCode: true } },
+      { session },
     ).exec();
   }
 
@@ -279,57 +320,41 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     codeOrId: string,
     meta?: UpdateOrderStatusMeta,
   ): Promise<OrderDetail | null> {
-    const existing = await this.orderModel.findOne(this.buildFilter(codeOrId)).lean().exec();
-    if (!existing) return null;
-
-    if (existing.status !== 'PENDING') {
-      throw new ConflictException(
-        `Không thể hủy đơn hàng ở trạng thái "${existing.status}" (chỉ hủy được đơn PENDING)`,
-      );
-    }
-    if (existing.paymentMethod === 'VNPAY_QR' && existing.paymentStatus === 'PENDING') {
-      throw new ConflictException('Cần chờ kết quả đối soát VNPAY trước khi hủy đơn');
-    }
-
-    const historyEntry: OrderStatusHistoryEntry = {
-      status: 'CANCELLED',
-      timestamp: new Date().toISOString(),
-      actor: meta?.actor ?? 'customer',
-      note: meta?.note ?? 'Hủy đơn và hoàn tồn kho tự động',
-    };
-
-    const updated = await this.orderModel
-      .findOneAndUpdate(
-        {
-          _id: existing._id,
-          status: 'PENDING',
-          inventoryRestored: { $ne: true },
-          $nor: [{ paymentMethod: 'VNPAY_QR', paymentStatus: 'PENDING' }],
-        },
-        {
-          $set: {
-            status: 'CANCELLED',
-            inventoryRestored: true,
-          },
-          $push: {
-            statusHistory: historyEntry,
-          },
-        },
-        { new: true },
-      )
-      .lean()
-      .exec();
-
-    if (!updated) {
-      throw new ConflictException('Đơn hàng đã được hủy hoặc hoàn tồn kho trước đó');
-    }
-
-    for (const item of updated.items) {
-      await this.restoreStockAtomically(item.productSlug, item.quantity, item.variantSku);
-    }
-    if (updated.voucherCode) await this.releaseVoucher(updated.voucherCode, updated.orderCode);
-
-    return toOrderDetail(updated as Order & { _id: unknown });
+    return this.withTransaction(async (session) => {
+      const existing = await this.orderModel.findOne(this.buildFilter(codeOrId)).session(session ?? null).lean().exec();
+      if (!existing) return null;
+      if (!allowedTransitions[existing.status].includes('CANCELLED') ||
+          (existing.status === 'CRAFTING' && meta?.actorRole !== 'admin')) {
+        throw new ConflictException(`Không thể hủy đơn hàng ở trạng thái "${existing.status}"`);
+      }
+      if (existing.paymentMethod === 'VNPAY_QR' && existing.paymentStatus === 'PENDING') {
+        throw new ConflictException('Cần chờ kết quả đối soát VNPAY trước khi hủy đơn');
+      }
+      if (existing.paymentMethod === 'VNPAY_QR' && existing.paymentStatus === 'PAID') {
+        throw new ConflictException('Đơn đã thanh toán cần xử lý hoàn tiền trước khi hủy');
+      }
+      const updated = await this.orderModel.findOneAndUpdate(
+        { _id: existing._id, status: existing.status, inventoryRestored: { $ne: true } },
+        { $set: { status: 'CANCELLED', inventoryRestored: true },
+          $push: { statusHistory: {
+            status: 'CANCELLED', timestamp: new Date().toISOString(),
+            actor: meta?.actor ?? 'customer', note: meta?.note ?? 'Hủy đơn và hoàn tồn kho',
+          } } },
+        { new: true, session },
+      ).lean().exec();
+      if (!updated) throw new ConflictException('Đơn hàng đã được hủy hoặc thay đổi trạng thái');
+      for (const item of updated.items) {
+        await this.restoreStockAtomically(item.productSlug, item.quantity, item.variantSku, session);
+      }
+      if (updated.voucherCode) {
+        if (/^ML10[\da-f]{24}$/i.test(updated.voucherCode)) {
+          await this.releaseVoucher(updated.voucherCode, updated.orderCode, session);
+        } else {
+          await this.vouchersService.release(updated.voucherCode, updated.orderCode, session);
+        }
+      }
+      return toOrderDetail(updated as Order & { _id: unknown });
+    });
   }
 
   async updateStatus(
@@ -342,14 +367,12 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     const requiresCrafting = existing.items.some((item) =>
       item.customOptions && Object.keys(item.customOptions).length > 0,
     );
-    const allowed: Partial<Record<OrderStatus, OrderStatus[]>> = {
-      PENDING: existing.paymentMethod === 'VNPAY_QR' ? [] : ['CONFIRMED'],
-      CONFIRMED: requiresCrafting ? ['CRAFTING'] : ['PACKAGING'],
-      CRAFTING: ['PACKAGING'],
-      PACKAGING: ['SHIPPING'],
-      SHIPPING: ['COMPLETED'],
-    };
-    if (!allowed[existing.status]?.includes(status)) {
+    const allowed = allowedTransitions[existing.status];
+    if (!allowed.includes(status) ||
+        (existing.status === 'PENDING' && existing.paymentMethod === 'VNPAY_QR') ||
+        (existing.status === 'CONFIRMED' && status === (requiresCrafting ? 'PACKAGING' : 'CRAFTING')) ||
+        (existing.paymentMethod === 'VNPAY_QR' && existing.paymentStatus !== 'PAID' &&
+          ['CONFIRMED', 'CRAFTING', 'SHIPPING'].includes(status))) {
       throw new ConflictException(`Không thể chuyển đơn từ ${existing.status} sang ${status}`);
     }
     if (status === 'CRAFTING' && !meta?.craftingAssignedTo) {

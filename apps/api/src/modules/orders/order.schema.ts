@@ -17,6 +17,12 @@ export class Order {
   @Prop({ type: String, required: true, unique: true, index: true })
   orderCode!: string;
 
+  @Prop({ type: String })
+  idempotencyKey?: string;
+
+  @Prop({ type: String })
+  requestFingerprint?: string;
+
   @Prop({ type: String, required: false, index: true })
   userId?: string;
 
@@ -75,3 +81,4 @@ export class Order {
 export const OrderSchema = SchemaFactory.createForClass(Order);
 OrderSchema.index({ userId: 1, createdAt: -1 });
 OrderSchema.index({ status: 1, createdAt: -1 });
+OrderSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });

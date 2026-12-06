@@ -6,7 +6,7 @@ import { ProductTypeSchema, VisualThemeSchema } from './catalog.js';
 export const UserRoleSchema = z.enum(['customer', 'artisan', 'admin']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
-const PhoneSchema = z.string().trim().regex(/^\+?[0-9]{9,15}$/, 'Số điện thoại không hợp lệ');
+const PhoneSchema = z.string().trim().regex(/^(?:\+84|0)[35789][0-9]{8}$/, 'Số điện thoại Việt Nam không hợp lệ');
 
 export const CustomOptionsSchema = z.object({
   engravedName: z
@@ -109,10 +109,71 @@ export const OrderStatusSchema = z.enum([
   'CRAFTING',
   'PACKAGING',
   'SHIPPING',
+  'DELIVERED',
+  'DELIVERY_FAILED',
+  'RETURNED',
   'COMPLETED',
   'CANCELLED',
 ]);
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
+
+export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['CRAFTING', 'PACKAGING', 'CANCELLED'],
+  CRAFTING: ['PACKAGING', 'CANCELLED'],
+  PACKAGING: ['SHIPPING'],
+  SHIPPING: ['DELIVERED', 'DELIVERY_FAILED', 'RETURNED'],
+  DELIVERY_FAILED: ['SHIPPING', 'RETURNED'],
+  DELIVERED: ['COMPLETED'],
+  RETURNED: [],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export const IdempotencyKeySchema = z.string().uuid().refine((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value), 'Idempotency-Key phải là UUID v4');
+
+export const VoucherCodeSchema = z.string().trim().toUpperCase()
+  .regex(/^[A-Z0-9_-]{3,40}$/, 'Mã giảm giá không hợp lệ');
+export const VoucherInputSchema = z.object({
+  code: VoucherCodeSchema,
+  description: z.string().trim().max(300).optional(),
+  discountType: z.enum(['percent', 'fixed']),
+  discountValue: z.number().int().positive(),
+  minOrderVnd: z.number().int().nonnegative().default(0),
+  maxDiscountVnd: z.number().int().positive().optional(),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional(),
+  usageLimit: z.number().int().positive().optional(),
+  perUserLimit: z.number().int().positive().optional(),
+}).superRefine((voucher, context) => {
+  if (voucher.discountType === 'percent' && voucher.discountValue > 80) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['discountValue'], message: 'Giảm tối đa 80%' });
+  }
+  if (voucher.startsAt && voucher.expiresAt && voucher.startsAt >= voucher.expiresAt) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['expiresAt'], message: 'Ngày hết hạn phải sau ngày bắt đầu' });
+  }
+});
+export type VoucherInput = z.infer<typeof VoucherInputSchema>;
+export const VoucherQuoteInputSchema = z.object({
+  code: z.string().trim().max(40),
+  subtotalVnd: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+});
+export const VoucherSchema = z.object({
+  id: z.string(),
+  code: VoucherCodeSchema,
+  description: z.string(),
+  discountType: z.enum(['percent', 'fixed']),
+  discountValue: z.number().int().positive(),
+  minOrderVnd: z.number().int().nonnegative(),
+  maxDiscountVnd: z.number().int().positive(),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional(),
+  usageLimit: z.number().int().positive().optional(),
+  perUserLimit: z.number().int().positive().optional(),
+  active: z.boolean(),
+  usedCount: z.number().int().nonnegative(),
+});
+export type VoucherDto = z.infer<typeof VoucherSchema>;
 
 export const PaymentMethodSchema = z.enum(['COD', 'VNPAY_QR']);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
@@ -141,15 +202,17 @@ export const CraftingProgressSchema = CraftingAssignmentSchema.pick({
 export type CraftingProgress = z.infer<typeof CraftingProgressSchema>;
 
 export const ShippingAddressSchema = z.object({
-  recipientName: z.string().trim().min(2, 'Tên người nhận không hợp lệ'),
+  recipientName: z.string().trim().min(2, 'Tên người nhận không hợp lệ').max(100),
   phone: PhoneSchema,
-  street: z.string().trim().min(3, 'Địa chỉ chi tiết không hợp lệ'),
-  district: z.string().trim().min(2, 'Quận/Huyện không hợp lệ'),
-  city: z.string().trim().min(2, 'Tỉnh/Thành phố không hợp lệ'),
-  note: z.string().trim().optional(),
+  street: z.string().trim().min(3, 'Địa chỉ chi tiết không hợp lệ').max(200),
+  district: z.string().trim().min(2, 'Quận/Huyện không hợp lệ').max(100),
+  city: z.string().trim().min(2, 'Tỉnh/Thành phố không hợp lệ').max(100),
+  ward: z.string().trim().min(2, 'Phường/Xã không hợp lệ').max(100).optional(),
+  note: z.string().trim().max(300).optional(),
 });
 export type ShippingAddress = z.infer<typeof ShippingAddressSchema>;
 export const SavedAddressInputSchema = ShippingAddressSchema.extend({
+  ward: z.string().trim().min(2, 'Phường/Xã không hợp lệ').max(100),
   label: z.string().trim().min(1).max(60),
 });
 export const SavedAddressSchema = SavedAddressInputSchema.extend({ id: z.string().uuid() });
@@ -157,7 +220,7 @@ export type SavedAddress = z.infer<typeof SavedAddressSchema>;
 
 export const CheckoutOrderItemInputSchema = z.object({
   productSlug: z.string().trim().min(1),
-  variantSku: z.string().trim().optional(),
+  variantSku: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
   quantity: z.number().int().min(1).max(99),
   customOptions: CustomOptionsSchema.optional(),
 });
@@ -167,9 +230,9 @@ export const CreateOrderInputSchema = z.object({
   userId: z.string().trim().min(1).optional(),
   guestSessionId: z.string().trim().min(1).optional(),
   customerEmail: z.string().trim().email('Email khách hàng không hợp lệ').optional(),
-  shippingAddress: ShippingAddressSchema,
+  shippingAddress: ShippingAddressSchema.extend({ ward: z.string().trim().min(2, 'Phường/Xã không hợp lệ').max(100) }),
   paymentMethod: PaymentMethodSchema.default('COD'),
-  voucherCode: z.string().trim().regex(/^[A-Z0-9_-]{3,40}$/i, 'Mã giảm giá không hợp lệ').optional(),
+  voucherCode: VoucherCodeSchema.optional(),
   items: z.array(CheckoutOrderItemInputSchema).min(1, 'Đơn hàng phải có ít nhất 1 sản phẩm'),
 });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
@@ -177,6 +240,8 @@ export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 export const OrderDetailSchema = z.object({
   id: z.string().min(1),
   orderCode: z.string().min(1),
+  idempotencyKey: IdempotencyKeySchema.optional(),
+  requestFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   userId: z.string().optional(),
   customerEmail: z.string().optional(),
   status: OrderStatusSchema,

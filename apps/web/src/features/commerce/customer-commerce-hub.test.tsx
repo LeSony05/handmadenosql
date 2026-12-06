@@ -65,6 +65,7 @@ describe('CustomerCommerceHub (Stages 6-9 UI)', () => {
     fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'Minh Anh' } });
     fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: '0902345678' } });
     fireEvent.change(screen.getByLabelText('Địa chỉ nhận hàng'), { target: { value: '12 Nguyễn Văn Bảo' } });
+    fireEvent.change(screen.getByLabelText('Phường Xã'), { target: { value: 'Phường 5' } });
     const checkoutBtn = screen.getByRole('button', { name: /Đặt hàng COD/i });
     fireEvent.click(checkoutBtn);
 

@@ -13,6 +13,7 @@ const LIFECYCLE_STEPS = [
   { key: 'CRAFTING', label: 'Thợ đang móc' },
   { key: 'PACKAGING', label: 'Kiểm định QC' },
   { key: 'SHIPPING', label: 'Đang giao hàng' },
+  { key: 'DELIVERED', label: 'Đã giao hàng' },
   { key: 'COMPLETED', label: 'Hoàn thành' },
 ];
 

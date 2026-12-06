@@ -36,8 +36,9 @@ const KANBAN_COLUMNS: Array<{
   { status: 'CONFIRMED', title: '2. Đã xác nhận', accent: '#3b82f6', nextStatus: 'CRAFTING', nextLabel: 'Gán thợ móc →' },
   { status: 'CRAFTING', title: '3. Đang móc len', accent: '#ec6847', nextStatus: 'PACKAGING', nextLabel: 'Chuyển QC →' },
   { status: 'PACKAGING', title: '4. Kiểm định QC', accent: '#8b5cf6', nextStatus: 'SHIPPING', nextLabel: 'Giao hàng →' },
-  { status: 'SHIPPING', title: '5. Đang vận chuyển', accent: '#0ea5e9', nextStatus: 'COMPLETED', nextLabel: 'Hoàn thành ✓' },
-  { status: 'COMPLETED', title: '6. Hoàn thành', accent: '#16a34a' },
+  { status: 'SHIPPING', title: '5. Đang vận chuyển', accent: '#0ea5e9', nextStatus: 'DELIVERED', nextLabel: 'Đã giao →' },
+  { status: 'DELIVERED', title: '6. Đã giao khách', accent: '#16a34a', nextStatus: 'COMPLETED', nextLabel: 'Hoàn thành →' },
+  { status: 'COMPLETED', title: '7. Hoàn thành', accent: '#16a34a' },
 ];
 
 export function AdminOrdersManager({
@@ -141,6 +142,9 @@ export function AdminOrdersManager({
             <option value="CRAFTING">CRAFTING (Thợ đang móc)</option>
             <option value="PACKAGING">PACKAGING (QC &amp; Đóng gói)</option>
             <option value="SHIPPING">SHIPPING (Đang giao)</option>
+            <option value="DELIVERED">DELIVERED (Đã giao)</option>
+            <option value="DELIVERY_FAILED">DELIVERY_FAILED (Giao thất bại)</option>
+            <option value="RETURNED">RETURNED (Hoàn hàng)</option>
             <option value="COMPLETED">COMPLETED (Hoàn thành)</option>
               <option value="CANCELLED">CANCELLED (Đã hủy)</option>
             </select>
@@ -342,13 +346,17 @@ export function AdminOrdersManager({
                           type="button"
                           className="mini-btn"
                           onClick={() =>
-                            onUpdateOrderStatus(order.orderCode, 'COMPLETED', {
+                            onUpdateOrderStatus(order.orderCode, 'DELIVERED', {
                               note: 'Giao thành công tới khách hàng',
                             })
                           }
                         >
-                          Hoàn thành
+                          Đã giao
                         </button>
+                      ) : null}
+                      {order.status === 'DELIVERED' ? (
+                        <button type="button" className="mini-btn" onClick={() =>
+                          onUpdateOrderStatus(order.orderCode, 'COMPLETED')}>Hoàn thành</button>
                       ) : null}
                     </div>
                   </td>

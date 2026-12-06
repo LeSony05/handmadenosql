@@ -1,24 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { formatVnd, type AuthSession } from '@handmade/shared-types';
+import { formatVnd, VoucherInputSchema, type AuthSession, type VoucherDto } from '@handmade/shared-types';
 import { getAdminSession, saveAdminSession } from '@/features/admin-session';
 import { StaffLogin } from '@/features/staff-login';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
-
-interface VoucherDto {
-  id: string;
-  code: string;
-  description: string;
-  discountType: 'percent' | 'fixed';
-  discountValue: number;
-  minOrderVnd: number;
-  maxDiscountVnd: number;
-  active: boolean;
-  usedCount: number;
-}
 
 interface FlashSaleItem {
   slug: string;
@@ -41,6 +29,11 @@ export default function AdminMarketingPage() {
   const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent');
   const [discountValue, setDiscountValue] = useState('15');
   const [minOrderVnd, setMinOrderVnd] = useState('200000');
+  const [maxDiscountVnd, setMaxDiscountVnd] = useState('');
+  const [usageLimit, setUsageLimit] = useState('');
+  const [perUserLimit, setPerUserLimit] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function refreshAll() {
@@ -77,19 +70,26 @@ export default function AdminMarketingPage() {
   async function handleCreateVoucher(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
+    const parsed = VoucherInputSchema.safeParse({
+      code, description, discountType, discountValue: Number(discountValue),
+      minOrderVnd: Number(minOrderVnd),
+      ...(maxDiscountVnd ? { maxDiscountVnd: Number(maxDiscountVnd) } : {}),
+      ...(usageLimit ? { usageLimit: Number(usageLimit) } : {}),
+      ...(perUserLimit ? { perUserLimit: Number(perUserLimit) } : {}),
+      ...(startsAt ? { startsAt: new Date(startsAt).toISOString() } : {}),
+      ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
+    });
+    if (!parsed.success) {
+      setFeedback(parsed.error.issues[0]?.message ?? 'Thông tin mã giảm giá không hợp lệ');
+      return;
+    }
     const res = await fetch(`${API_BASE}/vouchers`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${session!.accessToken}`,
       },
-      body: JSON.stringify({
-        code,
-        description,
-        discountType,
-        discountValue: Number(discountValue),
-        minOrderVnd: Number(minOrderVnd),
-      }),
+      body: JSON.stringify(parsed.data),
     });
     const json = (await res.json()) as { code?: string; message?: string };
     if (!res.ok) {
@@ -206,6 +206,21 @@ export default function AdminMarketingPage() {
               onChange={(e) => setMinOrderVnd(e.target.value)}
             />
           </div>
+          <div className="field"><label>Giảm tối đa (VNĐ)</label>
+            <input type="number" min="1" value={maxDiscountVnd} onChange={(e) => setMaxDiscountVnd(e.target.value)} />
+          </div>
+          <div className="field"><label>Tổng lượt dùng</label>
+            <input type="number" min="1" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} />
+          </div>
+          <div className="field"><label>Lượt dùng mỗi khách</label>
+            <input type="number" min="1" value={perUserLimit} onChange={(e) => setPerUserLimit(e.target.value)} />
+          </div>
+          <div className="field"><label>Bắt đầu</label>
+            <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+          </div>
+          <div className="field"><label>Hết hạn</label>
+            <input type="datetime-local" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+          </div>
           <div className="field" style={{ gridColumn: 'span 2' }}>
             <label>Mô tả hiển thị cho khách</label>
             <input
@@ -235,6 +250,8 @@ export default function AdminMarketingPage() {
                 <th>Mô tả</th>
                 <th>Mức giảm</th>
                 <th>Đơn tối thiểu</th>
+                <th>Lượt dùng</th>
+                <th>Hiệu lực</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
@@ -248,6 +265,10 @@ export default function AdminMarketingPage() {
                     {v.discountType === 'percent' ? `${v.discountValue}%` : formatVnd(v.discountValue)}
                   </td>
                   <td className="money">{formatVnd(v.minOrderVnd)}</td>
+                  <td>{v.usedCount}{v.usageLimit ? ` / ${v.usageLimit}` : ''}
+                    {v.perUserLimit ? ` · ${v.perUserLimit}/khách` : ''}</td>
+                  <td>{v.startsAt ? new Date(v.startsAt).toLocaleDateString('vi-VN') : 'Ngay lập tức'}
+                    {' → '}{v.expiresAt ? new Date(v.expiresAt).toLocaleDateString('vi-VN') : 'Không giới hạn'}</td>
                   <td>
                     <span className={`status ${v.active ? 'done' : 'pending'}`}>
                       {v.active ? 'Đang mở' : 'Tạm dừng'}

@@ -8,6 +8,8 @@ import {
   OrderStatusSchema,
   RecommendationResponseSchema,
   RegisterInputSchema,
+  IdempotencyKeySchema,
+  VoucherInputSchema,
   UserRoleSchema,
 } from '../src/index.js';
 
@@ -36,6 +38,7 @@ describe('shared commerce contracts (Stages 6-9)', () => {
         phone: '0901234567',
         street: '12 Nguyễn Văn Bảo',
         district: 'Gò Vấp',
+        ward: 'Phường 5',
         city: 'TP. Hồ Chí Minh',
       },
       items: [{ productSlug: 'len-milk-cotton-125g', quantity: 1 }],
@@ -43,7 +46,7 @@ describe('shared commerce contracts (Stages 6-9)', () => {
     expect(order.paymentMethod).toBe('COD');
     expect(CreateOrderInputSchema.parse({ ...order, voucherCode: 'MAYLEN10' }).voucherCode).toBe('MAYLEN10');
     expect(CreateOrderInputSchema.parse({ ...order, voucherCode: 'ML106b143e96b01d675e7211e248' }).voucherCode)
-      .toBe('ML106b143e96b01d675e7211e248');
+      .toBe('ML106B143E96B01D675E7211E248');
     expect(CreateOrderInputSchema.safeParse({ ...order, voucherCode: 'MAYLEN10!' }).success).toBe(false);
   });
 
@@ -121,6 +124,7 @@ describe('shared commerce contracts (Stages 6-9)', () => {
         phone: '0987654321',
         street: '140 Lê Trọng Tấn',
         district: 'Tân Phú',
+        ward: 'Phường 3',
         city: 'TP. Hồ Chí Minh',
       },
       items: [
@@ -182,5 +186,19 @@ describe('shared commerce contracts (Stages 6-9)', () => {
       ],
     });
     expect(analytics.topYarns[0]?.sku).toBe('LEN-001-CORAL-125');
+  });
+
+  it('checks checkout keys, ward and voucher limits', () => {
+    expect(IdempotencyKeySchema.safeParse('c7f4aab1-bc03-4a44-82b6-f332b252a66d').success).toBe(true);
+    expect(IdempotencyKeySchema.safeParse('not-a-key').success).toBe(false);
+    expect(VoucherInputSchema.safeParse({
+      code: ' MAYLEN10 ', discountType: 'percent', discountValue: 10,
+      usageLimit: 1, perUserLimit: 1,
+      startsAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-31T00:00:00.000Z',
+    }).success).toBe(true);
+    expect(VoucherInputSchema.safeParse({
+      code: 'MAYLEN10', discountType: 'percent', discountValue: 10,
+      startsAt: '2026-12-31T00:00:00.000Z', expiresAt: '2026-12-01T00:00:00.000Z',
+    }).success).toBe(false);
   });
 });

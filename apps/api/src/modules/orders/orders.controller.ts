@@ -83,12 +83,13 @@ export class OrdersController {
   @Post(['', 'checkout'])
   async placeOrder(
     @Body() body: Record<string, unknown>, @Ip() ip: string, @Headers('authorization') authorization?: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     const actor = this.auth.authenticate(authorization, 'customer');
     if (body?.paymentMethod === 'VNPAY_QR' && !this.vnpay.isAvailable()) {
       throw new ServiceUnavailableException('VNPAY Sandbox chưa được cấu hình');
     }
-    const order = await this.ordersService.placeOrder({ ...body, userId: actor.sub, customerEmail: actor.email });
+    const order = await this.ordersService.placeOrder({ ...body, userId: actor.sub, customerEmail: actor.email }, idempotencyKey);
     return order.paymentMethod === 'VNPAY_QR' ? { ...order, paymentUrl: this.vnpay.checkoutUrl(order, ip) } : order;
   }
 
@@ -96,7 +97,7 @@ export class OrdersController {
   async cancelOrder(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
     const actor = this.auth.authenticate(authorization, 'customer', 'admin');
     await this.orderForActor(codeOrId, actor);
-    return this.ordersService.cancelOrder(codeOrId);
+    return this.ordersService.cancelOrder(codeOrId, actor.role === 'admin' ? 'admin' : 'customer');
   }
 
   @Patch(':codeOrId/status')

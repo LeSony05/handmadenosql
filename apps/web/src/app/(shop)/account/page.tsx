@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { formatVnd, type AuthSession, type OrderDetail, type ProductSummary } from '@handmade/shared-types';
+import { formatVnd, type AuthSession, type OrderDetail, type ProductSummary, type VoucherDto } from '@handmade/shared-types';
 import {
   clearMemberSession,
   getGuestSessionId,
@@ -11,15 +11,6 @@ import {
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
-
-interface VoucherDto {
-  id: string;
-  code: string;
-  description: string;
-  discountType: 'percent' | 'fixed';
-  discountValue: number;
-  minOrderVnd: number;
-}
 
 interface StoredUser {
   id: string;

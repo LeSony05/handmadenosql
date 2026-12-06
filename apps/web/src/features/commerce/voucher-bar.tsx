@@ -1,17 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { formatVnd } from '@handmade/shared-types';
+import { formatVnd, VoucherQuoteInputSchema, type VoucherDto } from '@handmade/shared-types';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
-
-interface VoucherDto {
-  id: string;
-  code: string;
-  description: string;
-  minOrderVnd: number;
-}
 
 export function VoucherBar() {
   const [vouchers, setVouchers] = useState<VoucherDto[]>([]);
@@ -33,13 +26,16 @@ export function VoucherBar() {
 
   async function applyVoucher(targetCode: string) {
     setCode(targetCode);
+    const parsed = VoucherQuoteInputSchema.safeParse({ code: targetCode, subtotalVnd: Number(subtotalInput) });
+    if (!parsed.success) {
+      setResult({ valid: false, message: parsed.error.issues[0]?.message ?? 'Thông tin mã không hợp lệ',
+        discountVnd: 0, finalTotalVnd: 0 });
+      return;
+    }
     const res = await fetch(`${API_BASE}/vouchers/validate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: targetCode,
-        subtotalVnd: Number(subtotalInput) || 0,
-      }),
+      body: JSON.stringify(parsed.data),
     }).catch(() => null);
     if (res?.ok) {
       setResult((await res.json()) as typeof result);

@@ -16,22 +16,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { InjectModel, MongooseModule } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import type { ClientSession, Model } from 'mongoose';
+import { VoucherInputSchema, VoucherQuoteInputSchema, type VoucherDto } from '@handmade/shared-types';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import { Voucher, type VoucherDocument, VoucherSchema } from './voucher.schema.js';
-
-export interface VoucherDto {
-  id: string;
-  code: string;
-  description: string;
-  discountType: 'percent' | 'fixed';
-  discountValue: number;
-  minOrderVnd: number;
-  maxDiscountVnd: number;
-  active: boolean;
-  usedCount: number;
-}
 
 const DEFAULT_VOUCHERS = [
   {
@@ -77,6 +66,10 @@ function toDto(doc: Voucher & { _id: unknown }): VoucherDto {
     maxDiscountVnd: doc.maxDiscountVnd ?? doc.discountValue,
     active: Boolean(doc.active),
     usedCount: doc.usedCount ?? 0,
+    startsAt: doc.startsAt?.toISOString(),
+    expiresAt: doc.expiresAt?.toISOString(),
+    usageLimit: doc.usageLimit,
+    perUserLimit: doc.perUserLimit,
   };
 }
 
@@ -105,55 +98,32 @@ export class VouchersService {
     return docs.map(toDto);
   }
 
-  async create(body: {
-    code?: string;
-    description?: string;
-    discountType?: 'percent' | 'fixed';
-    discountValue?: number;
-    minOrderVnd?: number;
-    maxDiscountVnd?: number;
-  }): Promise<VoucherDto> {
+  async create(body: unknown): Promise<VoucherDto> {
     await this.ensureSeeded();
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      throw new BadRequestException('Dữ liệu mã giảm giá không hợp lệ');
-    }
-    const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
-    if (!/^[A-Z0-9_-]{3,40}$/.test(code)) {
-      throw new BadRequestException('Mã giảm giá cần 3–40 ký tự (A-Z, 0-9, _ hoặc -)');
-    }
-    if (body.discountType !== 'fixed' && body.discountType !== 'percent') {
-      throw new BadRequestException('Loại giảm giá không hợp lệ');
-    }
-    const discountType = body.discountType;
-    const discountValue = Number(body.discountValue ?? 0);
-    const minOrderVnd = Number(body.minOrderVnd ?? 0);
-    const maxDiscountVnd = Number(body.maxDiscountVnd ?? 100000);
-    if (!Number.isInteger(discountValue) || discountValue <= 0) {
-      throw new BadRequestException('Giá trị giảm phải là số nguyên lớn hơn 0');
-    }
-    if (discountType === 'percent' && discountValue > 80) {
-      throw new BadRequestException('Giảm theo phần trăm tối đa 80%');
-    }
-    if (!Number.isInteger(minOrderVnd) || minOrderVnd < 0 ||
-      !Number.isInteger(maxDiscountVnd) || maxDiscountVnd <= 0) {
-      throw new BadRequestException('Giá trị đơn tối thiểu và mức giảm tối đa phải là số nguyên hợp lệ');
-    }
-    if (body.description !== undefined && typeof body.description !== 'string') {
-      throw new BadRequestException('Mô tả mã giảm giá không hợp lệ');
-    }
+    const parsed = VoucherInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException({
+      message: 'Dữ liệu mã giảm giá không hợp lệ',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+    const { code, discountType, discountValue, minOrderVnd } = parsed.data;
+    const maxDiscountVnd = parsed.data.maxDiscountVnd ?? (discountType === 'fixed' ? discountValue : 100000);
 
     try {
       const created = await this.voucherModel.create({
         code,
         description:
-          (body.description ?? '').trim() ||
+          parsed.data.description ||
           (discountType === 'percent'
             ? `Giảm ${discountValue}% cho đơn hàng Mây & Len`
             : `Giảm ${discountValue.toLocaleString('vi-VN')}đ cho đơn hàng Mây & Len`),
         discountType,
         discountValue,
         minOrderVnd,
-        maxDiscountVnd: Math.max(discountValue, maxDiscountVnd),
+        maxDiscountVnd,
+        startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
+        expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : undefined,
+        usageLimit: parsed.data.usageLimit,
+        perUserLimit: parsed.data.perUserLimit,
         active: true,
         usedCount: 0,
       });
@@ -180,7 +150,7 @@ export class VouchersService {
     return { deleted: true };
   }
 
-  async validate(codeInput: string, subtotalVnd: number): Promise<{
+  async validate(codeInput: string, subtotalVnd: number, session?: ClientSession): Promise<{
     valid: boolean;
     message: string;
     voucher?: VoucherDto;
@@ -199,7 +169,7 @@ export class VouchersService {
       };
     }
 
-    const doc = await this.voucherModel.findOne({ code: normalized }).lean().exec();
+    const doc = await this.voucherModel.findOne({ code: normalized }).session(session ?? null).lean().exec();
     if (!doc || !doc.active) {
       return {
         valid: false,
@@ -207,6 +177,12 @@ export class VouchersService {
         discountVnd: 0,
         finalTotalVnd: safeSubtotal,
       };
+    }
+    const now = Date.now();
+    if ((doc.startsAt && doc.startsAt.getTime() > now) ||
+        (doc.expiresAt && doc.expiresAt.getTime() <= now) ||
+        (doc.usageLimit && doc.usedCount >= doc.usageLimit)) {
+      return { valid: false, message: 'Mã giảm giá chưa có hiệu lực, đã hết hạn hoặc hết lượt', discountVnd: 0, finalTotalVnd: safeSubtotal };
     }
     if (safeSubtotal < doc.minOrderVnd) {
       return {
@@ -233,10 +209,29 @@ export class VouchersService {
     };
   }
 
-  async incrementUsedCount(codeInput: string): Promise<void> {
-    const normalized = codeInput.trim().toUpperCase();
-    if (!normalized) return;
-    await this.voucherModel.updateOne({ code: normalized }, { $inc: { usedCount: 1 } }).exec();
+  async claim(codeInput: string, userId: string, orderCode: string, subtotalVnd: number, session?: ClientSession): Promise<boolean> {
+    const now = new Date();
+    const result = await this.voucherModel.findOneAndUpdate({
+      code: codeInput.trim().toUpperCase(), active: true, minOrderVnd: { $lte: subtotalVnd },
+      $and: [
+        { $or: [{ startsAt: { $exists: false } }, { startsAt: { $lte: now } }] },
+        { $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }] },
+      ],
+      $expr: { $and: [
+        { $lt: ['$usedCount', { $ifNull: ['$usageLimit', Number.MAX_SAFE_INTEGER] }] },
+        { $lt: [{ $size: { $filter: { input: { $ifNull: ['$usages', []] }, as: 'usage', cond: { $eq: ['$$usage.userId', userId] } } } },
+          { $ifNull: ['$perUserLimit', Number.MAX_SAFE_INTEGER] }] },
+      ] },
+    }, { $inc: { usedCount: 1 }, $push: { usages: { userId, orderCode } } }, { new: true, session }).lean().exec();
+    return Boolean(result);
+  }
+
+  async release(codeInput: string, orderCode: string, session?: ClientSession): Promise<void> {
+    await this.voucherModel.updateOne(
+      { code: codeInput.trim().toUpperCase(), 'usages.orderCode': orderCode },
+      { $inc: { usedCount: -1 }, $pull: { usages: { orderCode } } },
+      { session },
+    ).exec();
   }
 }
 
@@ -257,7 +252,7 @@ export class VouchersController {
   @Post()
   async create(@Body() body: Record<string, unknown>, @Headers('authorization') authorization?: string) {
     this.auth.authenticate(authorization, 'admin');
-    return this.vouchersService.create(body as Parameters<VouchersService['create']>[0]);
+    return this.vouchersService.create(body);
   }
 
   @Patch(':id/toggle')
@@ -273,8 +268,13 @@ export class VouchersController {
   }
 
   @Post('validate')
-  async validate(@Body() body: { code?: string; subtotalVnd?: number }) {
-    return this.vouchersService.validate(body.code ?? '', Number(body.subtotalVnd ?? 0));
+  async validate(@Body() body: unknown) {
+    const parsed = VoucherQuoteInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException({
+      message: 'Thông tin kiểm tra mã giảm giá không hợp lệ',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+    return this.vouchersService.validate(parsed.data.code, parsed.data.subtotalVnd);
   }
 }
 

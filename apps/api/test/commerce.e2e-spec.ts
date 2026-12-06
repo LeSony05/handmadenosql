@@ -10,6 +10,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApiApp } from '../src/main.js';
 import { Category } from '../src/modules/categories/category.schema.js';
 import { Order } from '../src/modules/orders/order.schema.js';
+import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { Review } from '../src/modules/reviews/review.schema.js';
 import { User } from '../src/modules/auth/user.schema.js';
 import { Product } from '../src/modules/products/product.schema.js';
@@ -97,6 +98,7 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
           phone: '0909888777',
           street: '24 Trần Phú',
           district: 'Phường 3',
+          ward: 'Phường 3',
           city: 'Đà Lạt',
         },
         items: [{ productSlug: 'len-milk-cotton-125g', quantity: 1 }],
@@ -194,8 +196,9 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
       const artisanAuth = `Bearer ${artisanSession.body.accessToken}`;
       const outsiderAuth = `Bearer ${outsider.body.accessToken}`;
       const checkout = {
+        paymentMethod: 'VNPAY_QR',
         shippingAddress: {
-          recipientName: 'Test Checkout', phone: '0901234567', street: '1 Đường thử', district: 'Phường 1', city: 'Đà Lạt',
+          recipientName: 'Test Checkout', phone: '0901234567', street: '1 Đường thử', district: 'Phường 1', ward: 'Phường 1', city: 'Đà Lạt',
         },
         items: [{ productSlug, variantSku: 'E2E-A', quantity: 1, customOptions: { engravedName: 'Bé Mây' } }],
       };
@@ -205,10 +208,17 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
       expect((await server.get('/api/v1/auth/addresses').set('Authorization', outsiderAuth)).body.items).toEqual([]);
       expect((await server.get('/api/v1/auth/addresses').set('Authorization', buyerAuth)).body.items)
         .toContainEqual(expect.objectContaining({ id: savedAddress.body.id, label: 'Nhà' }));
+      vi.stubEnv('VNPAY_TMN_CODE', 'DEMOV210');
+      vi.stubEnv('VNPAY_HASH_SECRET', 'e2e-local-merchant-test-key');
+      vi.stubEnv('VNPAY_RETURN_URL', 'https://store.example/cart');
       const attempts = await Promise.all([0, 1].map(() => server.post('/api/v1/orders/checkout')
         .set('Authorization', buyerAuth).send(checkout)));
       expect(attempts.map(({ status }) => status).sort()).toEqual([201, 409]);
       orderCode = attempts.find(({ status }) => status === 201)?.body.orderCode as string;
+      const placed = attempts.find(({ status }) => status === 201)!.body;
+      expect((await server.patch(`/api/v1/orders/${orderCode}/status`).set('Authorization', admin)
+        .send({ status: 'CONFIRMED' })).status).toBe(409);
+      expect(await app.get(OrdersService).recordVnpayPayment(placed.id, placed.totalVnd * 100, '1515150', true)).toBe('00');
       const inventory = await app.get<Model<Product>>(getModelToken(Product.name)).findOne({ slug: productSlug }).lean();
       expect(inventory?.variants.map(({ stock }) => stock)).toEqual([0, 1]);
 
@@ -220,15 +230,16 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
       };
       expect((await server.get(`/api/v1/orders/${orderCode}/tracking`).set('Authorization', outsiderAuth)).status).toBe(404);
       expect((await change('PACKAGING', admin)).status).toBe(409);
-      expect((await change('CONFIRMED', admin)).status).toBe(200);
       expect((await change('CRAFTING', admin, { craftingAssignedTo: {
         artisanId: artisan.body.id, artisanName: 'Sẽ lấy tên theo tài khoản',
       } })).status).toBe(200);
+      expect((await server.post(`/api/v1/orders/${orderCode}/cancel`).set('Authorization', buyerAuth)).status).toBe(409);
       expect((await server.patch(`/api/v1/orders/${orderCode}/crafting-progress`)
         .set('Authorization', artisanAuth).send({ estimatedCompletionDate: '2026-12-12', note: 'Đã móc xong thân' })).status).toBe(200);
       expect((await change('PACKAGING', artisanAuth)).status).toBe(200);
       expect((await change('SHIPPING', admin)).status).toBe(409);
       expect((await change('SHIPPING', admin, { trackingNumber: 'TN-123' })).status).toBe(200);
+      expect((await change('DELIVERED', admin)).status).toBe(200);
       expect((await change('COMPLETED', admin)).status).toBe(200);
       expect((await server.post('/api/v1/reviews').set('Authorization', outsiderAuth).send(review)).status).toBe(409);
       const savedReview = await server.post('/api/v1/reviews').set('Authorization', buyerAuth).send(review);

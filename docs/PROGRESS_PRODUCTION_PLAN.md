@@ -28,11 +28,28 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã sửa/tạo:** `compose.yaml`, `.env.example`, `apps/api/package.json`, `apps/api/src/config/environment.ts`, `apps/api/vitest.e2e.config.ts`, `apps/api/test/commerce.e2e-spec.ts`, `scripts/run-api-e2e.mjs`, `docs/PROGRESS_PRODUCTION_PLAN.md`. File `.env` cục bộ chỉ được cập nhật URI MongoDB và tên DB test, không commit.
 
-## Phase 1–9
+## Phase 1 — Đơn hàng, tồn kho, voucher và cá nhân hóa
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract dùng chung: số điện thoại Việt Nam, phường/xã bắt buộc khi checkout, SKU, UUID v4 Idempotency-Key, trạng thái/chuyển trạng thái, voucher hạn dùng/tổng lượt/lượt mỗi khách.
+- API: `Idempotency-Key` và fingerprint; transaction MongoDB cho trừ kho → nhận voucher → tạo đơn; fallback hoàn tác trên MongoDB không hỗ trợ transaction có log lỗi; voucher được nhận và nhả atomically; hủy đơn và hoàn kho/voucher trong transaction; chặn COD cho đơn cá nhân hóa và khách hủy khi đã chế tác; API luôn tính tiền từ sản phẩm trong MongoDB.
+- Web/Admin: form checkout dùng schema chung, nhập phường/xã, giữ key khi retry cùng payload, chặn COD cho đơn cá nhân hóa; admin quản lý hạn/lượt voucher và trạng thái `DELIVERED`.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 54/54 test pass (shared 8, API 33, web 6, admin 7).
+- `npm run test:e2e -w @handmade/api`: 4/4 suites, 14/14 test pass trên `handmade_test`: tranh mua stock=1 có/không SKU, concurrent retry cùng key, voucher còn một lượt, hoàn tác insert lỗi, giới hạn mỗi khách/hết hạn, hủy hoàn voucher, từ chối giá gửi từ client, custom VNPAY và state machine.
+- `npm run build`: 4/4 workspace pass.
+- `git diff --check`: pass.
+
+**Staging / External Verification:** Không có tích hợp dịch vụ ngoài mới trong Phase này. Nhánh transaction đã kiểm chứng trực tiếp với `rs0` cục bộ; kiểm thử tải và triển khai production vẫn thuộc Phase 9.
+
+**Files đã làm:** `packages/shared-types/src/catalog.ts`, `packages/shared-types/src/commerce.ts`, `packages/shared-types/test/commerce-contract.test.ts`, `apps/api/src/modules/orders/order.schema.ts`, `orders.controller.ts`, `orders.repository.ts`, `orders.service.ts`, `orders.service.spec.ts`, `apps/api/src/modules/vouchers/voucher.schema.ts`, `vouchers.module.ts`, `apps/api/test/commerce.e2e-spec.ts`, `apps/api/test/checkout-concurrency.e2e-spec.ts`, `apps/web/src/features/commerce/customer-commerce-hub.tsx`, `customer-commerce-hub.test.tsx`, `voucher-bar.tsx`, `apps/web/src/app/(shop)/account/page.tsx`, `orders/track/page.tsx`, `apps/admin/src/app/marketing/page.tsx`, `apps/admin/src/features/orders/admin-orders-manager.tsx`, và file tiến độ này.
+
+## Phase 2–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
-| 1 — Đơn hàng, kho, voucher | PENDING | PENDING | — |
+| 1 — Đơn hàng, kho, voucher | CODE_AND_AUTO_TESTS_PASSED | Không yêu cầu dịch vụ ngoài | `feat(phase-1)` — xem `git log --oneline` |
 | 2 — Tài khoản, bảo mật | PENDING | PENDING | — |
 | 3 — VNPAY | PENDING | PENDING_EXTERNAL_ENV | — |
 | 4 — Giao hàng, COD | PENDING | PENDING | — |

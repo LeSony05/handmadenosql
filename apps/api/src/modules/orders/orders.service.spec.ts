@@ -112,7 +112,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
   it('applies a public voucher to the authoritative subtotal and records its use', async () => {
     const vouchers = {
       validate: vi.fn().mockResolvedValue({ valid: true, discountVnd: 29000 }),
-      incrementUsedCount: vi.fn().mockResolvedValue(undefined),
+      claim: vi.fn().mockResolvedValue(true),
     };
     const checkout = new OrdersService(repo, undefined, vouchers as unknown as VouchersService);
     const order = await checkout.placeOrder({
@@ -120,13 +120,13 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
       voucherCode: 'MAYLEN10',
       shippingAddress: {
         recipientName: 'An Nguyễn', phone: '0901234567', street: '12 Nguyễn Văn Bảo',
-        district: 'Gò Vấp', city: 'TP. Hồ Chí Minh',
+        district: 'Gò Vấp', ward: 'Phường 5', city: 'TP. Hồ Chí Minh',
       },
       items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 1 }],
     });
-    expect(vouchers.validate).toHaveBeenCalledWith('MAYLEN10', 289000);
+    expect(vouchers.validate).toHaveBeenCalledWith('MAYLEN10', 289000, undefined);
     expect(order.discountVnd).toBe(29000);
-    expect(vouchers.incrementUsedCount).toHaveBeenCalledWith('MAYLEN10');
+    expect(vouchers.claim).toHaveBeenCalledWith('MAYLEN10', 'user-1', order.orderCode, 289000, undefined);
   });
 
   it('prevents overselling when two concurrent checkout requests exceed available stock (stock = 3)', async () => {
@@ -137,6 +137,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
         phone: '0901234567',
         street: '12 Nguyễn Văn Bảo',
         district: 'Gò Vấp',
+        ward: 'Phường 5',
         city: 'TP. Hồ Chí Minh',
       },
       items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 2 }],
@@ -163,6 +164,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
         phone: '0901234567',
         street: '12 Nguyễn Văn Bảo',
         district: 'Gò Vấp',
+        ward: 'Phường 5',
         city: 'TP. Hồ Chí Minh',
       },
       items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 2 }],
@@ -190,6 +192,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
         phone: '0901234567',
         street: '12 Nguyễn Văn Bảo',
         district: 'Gò Vấp',
+        ward: 'Phường 5',
         city: 'TP. Hồ Chí Minh',
       },
       items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 2 }],
@@ -211,6 +214,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
         phone: '0902345678',
         street: '24 Trần Phú',
         district: 'Phường 3',
+        ward: 'Phường 3',
         city: 'Đà Lạt',
       },
       items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 1 }],
@@ -235,6 +239,18 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('rejects COD before reserving stock for a personalized order', async () => {
+    await expect(service.placeOrder({
+      userId: 'user-3', paymentMethod: 'COD',
+      shippingAddress: {
+        recipientName: 'Người mua', phone: '0901234567', street: '12 Đường thử',
+        district: 'Quận 1', ward: 'Phường 1', city: 'TP. Hồ Chí Minh',
+      },
+      items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 1, customOptions: { engravedName: 'Bé Mây' } }],
+    })).rejects.toThrow('Đơn hàng cá nhân hóa yêu cầu thanh toán trước qua VNPAY');
+    expect(repo.getStock('tui-moc-daisy-mini')).toBe(3);
+  });
+
   it('preserves customOptions snapshot, VNPAY_QR, 7-state CRAFTING/PACKAGING transitions, and artisan assignment in statusHistory', async () => {
     const order = await service.placeOrder({
       userId: 'user-3',
@@ -244,6 +260,7 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
         phone: '0987654321',
         street: '140 Lê Trọng Tấn',
         district: 'Tân Phú',
+        ward: 'Phường 3',
         city: 'TP. Hồ Chí Minh',
       },
       items: [

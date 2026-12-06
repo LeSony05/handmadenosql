@@ -79,7 +79,7 @@ export const CreateCategoryInputSchema = z.object({
 export type CreateCategoryInput = z.infer<typeof CreateCategoryInputSchema>;
 
 export const ProductVariantSchema = z.object({
-  sku: z.string().min(1),
+  sku: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, 'SKU không hợp lệ'),
   color: z.string().min(1),
   colorHex: z.string().optional(),
   material: z.string().optional(),
