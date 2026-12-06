@@ -26,7 +26,7 @@ export class OrdersController {
 
   @Get()
   async listOrders(@Headers('authorization') authorization?: string, @Query('userId') userId?: string) {
-    const actor = this.auth.authenticate(authorization);
+    const actor = await this.auth.authenticate(authorization);
     if (actor.role === 'artisan') return this.ordersService.listArtisanOrders(actor.sub);
     return this.ordersService.listOrders(actor.role === 'admin' ? userId : actor.sub);
   }
@@ -36,7 +36,7 @@ export class OrdersController {
     @Headers('authorization') authorization?: string,
     @Query('year') rawYear?: string, @Query('quarter') rawQuarter?: string,
   ) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     if (rawYear !== undefined && !/^20\d{2}$/.test(rawYear) ||
       rawQuarter !== undefined && !/^[1-4]$/.test(rawQuarter)) {
       throw new BadRequestException('Năm hoặc quý không hợp lệ');
@@ -71,13 +71,13 @@ export class OrdersController {
 
   @Get(':codeOrId/tracking')
   async getOrderTracking(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
-    await this.orderForActor(codeOrId, this.auth.authenticate(authorization));
+    await this.orderForActor(codeOrId, await this.auth.authenticate(authorization));
     return this.ordersService.getOrderTracking(codeOrId);
   }
 
   @Get(':codeOrId')
   async getOrder(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
-    return this.orderForActor(codeOrId, this.auth.authenticate(authorization));
+    return this.orderForActor(codeOrId, await this.auth.authenticate(authorization));
   }
 
   @Post(['', 'checkout'])
@@ -85,7 +85,7 @@ export class OrdersController {
     @Body() body: Record<string, unknown>, @Ip() ip: string, @Headers('authorization') authorization?: string,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    const actor = this.auth.authenticate(authorization, 'customer');
+    const actor = await this.auth.authenticate(authorization, 'customer');
     if (body?.paymentMethod === 'VNPAY_QR' && !this.vnpay.isAvailable()) {
       throw new ServiceUnavailableException('VNPAY Sandbox chưa được cấu hình');
     }
@@ -95,7 +95,7 @@ export class OrdersController {
 
   @Post(':codeOrId/cancel')
   async cancelOrder(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
-    const actor = this.auth.authenticate(authorization, 'customer', 'admin');
+    const actor = await this.auth.authenticate(authorization, 'customer', 'admin');
     await this.orderForActor(codeOrId, actor);
     return this.ordersService.cancelOrder(codeOrId, actor.role === 'admin' ? 'admin' : 'customer');
   }
@@ -106,7 +106,7 @@ export class OrdersController {
     @Body() body: Record<string, unknown>,
     @Headers('authorization') authorization?: string,
   ) {
-    const actor = this.auth.authenticate(authorization, 'admin', 'artisan');
+    const actor = await this.auth.authenticate(authorization, 'admin', 'artisan');
     await this.orderForActor(codeOrId, actor);
     if (actor.role === 'artisan' && (body?.status !== 'PACKAGING' || body.craftingAssignedTo)) {
       throw new ForbiddenException('Thợ chỉ được bàn giao đơn được giao sang đóng gói');
@@ -125,7 +125,7 @@ export class OrdersController {
   async updateCraftingProgress(
     @Param('codeOrId') codeOrId: string, @Body() body: unknown, @Headers('authorization') authorization?: string,
   ) {
-    const actor = this.auth.authenticate(authorization, 'admin', 'artisan');
+    const actor = await this.auth.authenticate(authorization, 'admin', 'artisan');
     const order = await this.orderForActor(codeOrId, actor);
     return this.ordersService.updateCraftingProgress(order.id, body, `${actor.role}:${actor.sub}`);
   }

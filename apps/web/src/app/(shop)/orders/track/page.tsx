@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { formatVnd } from '@handmade/shared-types';
+import { formatVnd, PublicOrderLookupSchema } from '@handmade/shared-types';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -38,19 +38,22 @@ interface TrackedOrder {
 function OrderTrackContent() {
   const searchParams = useSearchParams();
   const [code, setCode] = useState(searchParams.get('code') ?? '');
+  const [identity, setIdentity] = useState('');
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function lookupOrder(orderCode: string) {
     const trimmed = orderCode.trim();
-    if (!trimmed) return;
+    const credentials = identity.includes('@') ? { email: identity.trim() } : { phoneLast4: identity.trim() };
+    const parsed = PublicOrderLookupSchema.safeParse({ orderCode: trimmed, ...credentials });
+    if (!parsed.success) { setError('Nhập mã đơn và email hoặc 4 số cuối số điện thoại đặt hàng.'); return; }
     setLoading(true);
     setError(null);
     setOrder(null);
     try {
       const res = await fetch(
-        `${API_BASE}/nosql-lab/orders/track/${encodeURIComponent(trimmed)}`,
+        `${API_BASE}/nosql-lab/orders/track/${encodeURIComponent(trimmed)}?${new URLSearchParams(parsed.data.email ? { email: parsed.data.email } : { phoneLast4: parsed.data.phoneLast4! })}`,
         { cache: 'no-store' },
       );
       const json = (await res.json()) as TrackedOrder & { message?: string };
@@ -68,10 +71,7 @@ function OrderTrackContent() {
 
   useEffect(() => {
     const initial = searchParams.get('code');
-    if (initial) {
-      setCode(initial);
-      void lookupOrder(initial);
-    }
+    if (initial) setCode(initial);
   }, [searchParams]);
 
   const activeIdx = order
@@ -103,6 +103,7 @@ function OrderTrackContent() {
               border: '1px solid var(--line)',
             }}
           />
+          <input type="text" aria-label="Email hoặc 4 số cuối điện thoại đặt hàng" placeholder="Email hoặc 4 số cuối điện thoại" value={identity} onChange={(e) => setIdentity(e.target.value)} required style={{ flex: '1 1 220px', height: '46px', padding: '0 16px', borderRadius: '999px', border: '1px solid var(--line)' }} />
           <button type="submit" className="btn btn-primary" disabled={loading}>
             {loading ? 'Đang tra cứu...' : 'Tra cứu tiến độ'}
           </button>

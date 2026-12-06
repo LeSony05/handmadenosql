@@ -1,5 +1,7 @@
 'use client';
 
+import { adminFetch } from '@/features/admin-session';
+
 import React, { useEffect, useState } from 'react';
 import type { AuthSession } from '@handmade/shared-types';
 import { getAdminSession, saveAdminSession } from '@/features/admin-session';
@@ -24,7 +26,7 @@ export default function AdminCustomersPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function loadUsers(activeToken: string) {
-    const res = await fetch(`${API_BASE}/nosql-lab/users`, {
+    const res = await adminFetch(`${API_BASE}/nosql-lab/users`, {
       cache: 'no-store',
       headers: { Authorization: `Bearer ${activeToken}` },
     }).catch(() => null);
@@ -56,7 +58,7 @@ export default function AdminCustomersPage() {
 
   async function handleRoleChange(user: AdminUserRow, nextRole: string) {
     setFeedback(null);
-    const res = await fetch(`${API_BASE}/nosql-lab/users/${user.id}/role`, {
+    const res = await adminFetch(`${API_BASE}/nosql-lab/users/${user.id}/role`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',

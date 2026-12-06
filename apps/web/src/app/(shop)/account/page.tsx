@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { formatVnd, type AuthSession, type OrderDetail, type ProductSummary, type VoucherDto } from '@handmade/shared-types';
+import { ChangePasswordInputSchema, ForgotPasswordInputSchema, formatVnd, type AuthSession, type OrderDetail, type ProductSummary, type VoucherDto } from '@handmade/shared-types';
 import {
   clearMemberSession,
   getGuestSessionId,
   getMemberSession,
+  memberFetch,
   saveMemberSession,
 } from '@/features/commerce/storefront-session';
 
@@ -17,6 +18,7 @@ interface StoredUser {
   fullName: string;
   email: string;
   role: string;
+  emailVerified?: boolean;
 }
 
 function getGuestActorId(): string {
@@ -35,13 +37,14 @@ export default function AccountPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function loadSharedData(activeUser: StoredUser | null, activeToken: string | null) {
-    const actorId = activeUser?.id ?? getGuestActorId();
     const [wlRes, vRes] = await Promise.all([
-      fetch(`${API_BASE}/nosql-lab/wishlist?actorId=${encodeURIComponent(actorId)}`, { cache: 'no-store' }).catch(() => null),
+      activeUser ? memberFetch(`${API_BASE}/nosql-lab/wishlist`, { cache: 'no-store' }).catch(() => null) : null,
       fetch(`${API_BASE}/vouchers?activeOnly=true`, { cache: 'no-store' }).catch(() => null),
     ]);
     if (wlRes?.ok) {
@@ -53,7 +56,7 @@ export default function AccountPage() {
       setVouchers(vJson.items ?? []);
     }
     if (activeToken) {
-      const ordRes = await fetch(`${API_BASE}/orders`, {
+      const ordRes = await memberFetch(`${API_BASE}/orders`, {
         headers: { Authorization: `Bearer ${activeToken}` },
         cache: 'no-store',
       }).catch(() => null);
@@ -121,11 +124,11 @@ export default function AccountPage() {
   }
 
   async function handleRemoveWishlist(slug: string) {
-    const actorId = user?.id ?? getGuestActorId();
-    await fetch(`${API_BASE}/nosql-lab/wishlist/toggle`, {
+    if (!user) return;
+    await memberFetch(`${API_BASE}/nosql-lab/wishlist/toggle`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actorId, productSlug: slug }),
+      body: JSON.stringify({ productSlug: slug }),
     });
     await loadSharedData(user, token);
   }
@@ -189,6 +192,25 @@ export default function AccountPage() {
                 <h2 style={{ margin: 0 }}>{user.fullName}</h2>
                 <div className="muted">Email: <strong>{user.email}</strong></div>
                 <div className="muted">Vai trò RBAC: <strong>{user.role.toUpperCase()}</strong></div>
+                {user.emailVerified === false ? <div role="status">Email chưa được xác minh. Vui lòng kiểm tra hộp thư.
+                  <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
+                    const res = await fetch(`${API_BASE}/auth/resend-verification`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: user.email }) });
+                    setFeedback(res.ok ? 'Đã gửi lại hướng dẫn xác minh email.' : 'Chưa thể gửi lại email lúc này.');
+                  }}>Gửi lại email</button>
+                </div> : null}
+                <form onSubmit={async (event) => {
+                  event.preventDefault();
+                  const input = ChangePasswordInputSchema.safeParse({ currentPassword, newPassword });
+                  if (!input.success) { setFeedback(input.error.issues[0]?.message ?? 'Mật khẩu không hợp lệ'); return; }
+                  const response = await memberFetch(`${API_BASE}/auth/change-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input.data) });
+                  if (response.ok) { clearMemberSession(); setUser(null); setToken(null); setFeedback('Đã đổi mật khẩu. Vui lòng đăng nhập lại.'); }
+                  else setFeedback('Không thể đổi mật khẩu. Kiểm tra mật khẩu hiện tại.');
+                }} style={{ display: 'grid', gap: '8px' }}>
+                  <h3>Đổi mật khẩu</h3>
+                  <input aria-label="Mật khẩu hiện tại" type="password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
+                  <input aria-label="Mật khẩu mới" type="password" required minLength={8} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+                  <button type="submit" className="btn btn-outline btn-sm">Đổi mật khẩu</button>
+                </form>
                 <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
                   <a className="btn btn-primary btn-sm" href="/products">
                     Tiếp tục mua sắm
@@ -267,6 +289,12 @@ export default function AccountPage() {
                       ? 'Đăng nhập ngay'
                       : 'Đăng ký thành viên'}
                 </button>
+                {authMode === 'login' ? <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
+                  const input = ForgotPasswordInputSchema.safeParse({ email });
+                  if (!input.success) { setFeedback('Nhập email hợp lệ để nhận liên kết đặt lại mật khẩu.'); return; }
+                  const response = await fetch(`${API_BASE}/auth/forgot-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input.data) });
+                  setFeedback(response.ok ? 'Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.' : 'Vui lòng chờ rồi thử lại.');
+                }}>Quên mật khẩu?</button> : null}
               </form>
             )
           ) : null}

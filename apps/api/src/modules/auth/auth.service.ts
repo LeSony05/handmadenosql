@@ -5,30 +5,55 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
+  ChangePasswordInputSchema,
+  ForgotPasswordInputSchema,
   LoginInputSchema,
+  RefreshTokenInputSchema,
   RegisterInputSchema,
+  ResendVerificationInputSchema,
+  ResetPasswordInputSchema,
   SavedAddressInputSchema,
+  VerifyEmailInputSchema,
   type AuthSession,
   type UserProfile,
   type UserRole,
 } from '@handmade/shared-types';
-import { USERS_REPOSITORY, type UsersRepositoryPort } from './users.repository.js';
+import { USERS_REPOSITORY, type StoredUserRecord, type UsersRepositoryPort } from './users.repository.js';
+import { AuthMailService } from './auth-mail.service.js';
+import { loadEnvironment } from '../../config/environment.js';
+import { REDIS_KV_STORE, type RedisKeyValueStorePort } from '../../database/redis/redis-kv.service.js';
+import { loginRateKey } from './rate-limit-key.js';
 
 export interface JwtClaims {
   sub: string;
   email: string;
   role: UserRole;
   type: 'access' | 'refresh';
+  jti: string;
+  ver: number;
   exp: number;
 }
 
 const ACCESS_TTL_SECONDS = 3600;
 const REFRESH_TTL_SECONDS = 7 * 24 * 3600;
-export const DEMO_ADMIN_PASSWORD = 'handmade_admin_2026';
+const DEV_JWT_SECRET = randomBytes(48).toString('hex');
+
+function tokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function publicUser(user: StoredUserRecord): UserProfile {
+  return {
+    id: user.id, fullName: user.fullName, email: user.email, phone: user.phone,
+    role: user.role, status: user.status, emailVerified: user.emailVerified ?? false,
+    createdAt: user.createdAt,
+  };
+}
 
 function base64UrlEncode(input: string): string {
   return Buffer.from(input, 'utf8').toString('base64url');
@@ -60,12 +85,16 @@ export class AuthService {
   constructor(
     @Inject(USERS_REPOSITORY)
     private readonly usersRepository: UsersRepositoryPort,
+    @Inject(AuthMailService)
+    private readonly mail: AuthMailService,
+    @Optional() @Inject(REDIS_KV_STORE)
+    private readonly rateLimiter?: RedisKeyValueStorePort,
   ) {
-    const configuredSecret = process.env.JWT_SECRET;
+    const configuredSecret = loadEnvironment().jwtSecret;
     if (process.env.NODE_ENV === 'production' && (configuredSecret?.length ?? 0) < 32) {
       throw new Error('Production requires JWT_SECRET with at least 32 characters');
     }
-    this.secret = configuredSecret ?? 'handmade-nosql-dev-jwt-secret';
+    this.secret = configuredSecret || DEV_JWT_SECRET;
   }
 
   private signJwt(claims: Omit<JwtClaims, 'exp'>, ttlSeconds: number): string {
@@ -82,7 +111,7 @@ export class AuthService {
     return `${header}.${payload}.${signature}`;
   }
 
-  verifyAccessToken(token: string): JwtClaims {
+  private verifyJwt(token: string, expectedType: JwtClaims['type']): JwtClaims {
     const parts = token.split('.');
     if (parts.length !== 3) {
       throw new UnauthorizedException('Token không hợp lệ');
@@ -92,41 +121,66 @@ export class AuthService {
       .update(`${header}.${payload}`)
       .digest('base64url');
 
-    if (signature !== expectedSig) {
+    const received = Buffer.from(signature);
+    const expected = Buffer.from(expectedSig);
+    if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
       throw new UnauthorizedException('Chữ ký token không hợp lệ');
     }
-
-    const decoded = JSON.parse(base64UrlDecode(payload)) as JwtClaims;
-    if (decoded.type !== 'access') {
-      throw new UnauthorizedException('Cần sử dụng access token');
+    let decoded: JwtClaims;
+    try {
+      const decodedHeader = JSON.parse(base64UrlDecode(header)) as { alg?: string };
+      decoded = JSON.parse(base64UrlDecode(payload)) as JwtClaims;
+      if (decodedHeader.alg !== 'HS256') throw new Error('alg');
+    } catch {
+      throw new UnauthorizedException('Token không hợp lệ');
     }
-    if (decoded.exp <= Math.floor(Date.now() / 1000)) {
+    if (decoded.type !== expectedType || typeof decoded.sub !== 'string' || typeof decoded.jti !== 'string' || !Number.isInteger(decoded.ver)) {
+      throw new UnauthorizedException('Loại token không hợp lệ');
+    }
+    if (!Number.isFinite(decoded.exp) || decoded.exp <= Math.floor(Date.now() / 1000)) {
       throw new UnauthorizedException('Token đã hết hạn');
     }
     return decoded;
   }
 
-  authenticate(authorization: string | undefined, ...roles: UserRole[]): JwtClaims {
+  async verifyAccessToken(token: string): Promise<JwtClaims> {
+    const claims = this.verifyJwt(token, 'access');
+    const user = await this.usersRepository.findById(claims.sub);
+    if (!user || user.status !== 'active' || user.tokenVersion !== claims.ver || user.role !== claims.role) {
+      throw new UnauthorizedException('Phiên đăng nhập đã bị thu hồi');
+    }
+    const session = await this.usersRepository.findRefreshSession(claims.jti);
+    if (!session || session.userId !== user.id || session.revokedAt || session.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException('Phiên đăng nhập đã hết hiệu lực');
+    }
+    return claims;
+  }
+
+  async authenticate(authorization: string | undefined, ...roles: UserRole[]): Promise<JwtClaims> {
     if (!authorization?.startsWith('Bearer ')) throw new UnauthorizedException('Thiếu access token');
-    const claims = this.verifyAccessToken(authorization.slice(7).trim());
+    const claims = await this.verifyAccessToken(authorization.slice(7).trim());
     if (roles.length && !roles.includes(claims.role)) throw new ForbiddenException('Không đủ quyền truy cập');
     return claims;
   }
 
-  private buildSession(user: UserProfile): AuthSession {
+  private async buildSession(user: StoredUserRecord): Promise<AuthSession> {
+    const jti = randomUUID();
+    const issuedAt = Date.now();
+    const claims = { sub: user.id, email: user.email, role: user.role, ver: user.tokenVersion };
     const accessToken = this.signJwt(
-      { sub: user.id, email: user.email, role: user.role, type: 'access' },
+      { ...claims, jti, type: 'access' },
       ACCESS_TTL_SECONDS,
     );
     const refreshToken = this.signJwt(
-      { sub: user.id, email: user.email, role: user.role, type: 'refresh' },
+      { ...claims, jti, type: 'refresh' },
       REFRESH_TTL_SECONDS,
     );
+    await this.usersRepository.createRefreshSession({ jti, userId: user.id, tokenHash: tokenHash(refreshToken), expiresAt: new Date(issuedAt + REFRESH_TTL_SECONDS * 1000) });
     return {
       accessToken,
       refreshToken,
       expiresInSeconds: ACCESS_TTL_SECONDS,
-      user,
+      user: publicUser(user),
     };
   }
 
@@ -147,11 +201,11 @@ export class AuthService {
       role,
     });
 
-    const { passwordHash: _p, ...profile } = created;
-    return this.buildSession(profile);
+    if (role === 'customer') await this.sendVerification(created);
+    return this.buildSession(created);
   }
 
-  async login(rawInput: unknown): Promise<AuthSession> {
+  async login(rawInput: unknown, ip = 'unknown'): Promise<AuthSession> {
     const parsed = LoginInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -161,13 +215,106 @@ export class AuthService {
 
     const found = await this.usersRepository.findByEmail(parsed.data.email);
     if (!found || found.status !== 'active' ||
-      (process.env.NODE_ENV === 'production' && found.role === 'admin' && parsed.data.password === DEMO_ADMIN_PASSWORD) ||
       !verifyPassword(parsed.data.password, found.passwordHash)) {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
     }
 
-    const { passwordHash: _p, ...profile } = found;
-    return this.buildSession(profile);
+    await this.rateLimiter?.del(loginRateKey(ip, parsed.data.email));
+    return this.buildSession(found);
+  }
+
+  private async sendVerification(user: StoredUserRecord): Promise<void> {
+    if (user.emailVerified) return;
+    const token = randomBytes(32).toString('base64url');
+    await this.usersRepository.updateUser(user.id, {
+      emailVerificationTokenHash: tokenHash(token),
+      emailVerificationExpiresAt: new Date(Date.now() + 24 * 3600_000),
+    });
+    const url = new URL('/account/verify-email', loadEnvironment().webPublicUrl);
+    url.searchParams.set('token', token);
+    await this.mail.send({ to: user.email, subject: 'Xác minh email Mây & Len', text: `Mở liên kết để xác minh email (hết hạn sau 24 giờ): ${url.toString()}` });
+  }
+
+  async resendVerification(rawInput: unknown) {
+    const input = ResendVerificationInputSchema.parse(rawInput);
+    const user = await this.usersRepository.findByEmail(input.email);
+    if (user && !user.emailVerified) await this.sendVerification(user);
+    return { message: 'Nếu tài khoản cần xác minh, email hướng dẫn đã được gửi.' };
+  }
+
+  async verifyEmail(rawInput: unknown) {
+    const { token } = VerifyEmailInputSchema.parse(rawInput);
+    const user = await this.usersRepository.consumeToken('emailVerification', tokenHash(token), { emailVerified: true });
+    if (!user) throw new BadRequestException('Liên kết xác minh không hợp lệ hoặc đã hết hạn');
+    return { verified: true };
+  }
+
+  async forgotPassword(rawInput: unknown) {
+    const { email } = ForgotPasswordInputSchema.parse(rawInput);
+    const user = await this.usersRepository.findByEmail(email);
+    if (user && user.status === 'active') {
+      const token = randomBytes(32).toString('base64url');
+      await this.usersRepository.updateUser(user.id, {
+        passwordResetTokenHash: tokenHash(token), passwordResetExpiresAt: new Date(Date.now() + 20 * 60_000),
+      });
+      const url = new URL('/account/reset-password', loadEnvironment().webPublicUrl);
+      url.searchParams.set('token', token);
+      await this.mail.send({ to: user.email, subject: 'Đặt lại mật khẩu Mây & Len', text: `Mở liên kết để đặt lại mật khẩu (hết hạn sau 20 phút): ${url.toString()}` });
+    }
+    return { message: 'Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.' };
+  }
+
+  async resetPassword(rawInput: unknown) {
+    const { token, newPassword } = ResetPasswordInputSchema.parse(rawInput);
+    const user = await this.usersRepository.consumeToken('passwordReset', tokenHash(token), { passwordHash: hashPassword(newPassword) });
+    if (!user) throw new BadRequestException('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn');
+    await this.usersRepository.revokeAllRefreshSessions(user.id);
+    return { changed: true };
+  }
+
+  async changePassword(userId: string, rawInput: unknown) {
+    const { currentPassword, newPassword } = ChangePasswordInputSchema.parse(rawInput);
+    const user = await this.usersRepository.findById(userId);
+    if (!user || !verifyPassword(currentPassword, user.passwordHash)) throw new UnauthorizedException('Mật khẩu hiện tại không chính xác');
+    await this.usersRepository.updateUser(userId, { passwordHash: hashPassword(newPassword), incrementTokenVersion: true });
+    await this.usersRepository.revokeAllRefreshSessions(userId);
+    return { changed: true };
+  }
+
+  async refresh(rawInput: unknown): Promise<AuthSession> {
+    const { refreshToken } = RefreshTokenInputSchema.parse(rawInput);
+    const claims = this.verifyJwt(refreshToken, 'refresh');
+    const user = await this.usersRepository.findById(claims.sub);
+    if (!user || user.status !== 'active' || user.tokenVersion !== claims.ver || user.role !== claims.role) throw new UnauthorizedException('Phiên đăng nhập đã bị thu hồi');
+    const old = await this.usersRepository.findRefreshSession(claims.jti);
+    if (!old || old.userId !== user.id || old.tokenHash !== tokenHash(refreshToken)) throw new UnauthorizedException('Refresh token không hợp lệ');
+    if (old.revokedAt) {
+      await this.usersRepository.revokeAllRefreshSessions(user.id);
+      throw new UnauthorizedException('Phát hiện refresh token đã dùng lại');
+    }
+    const jti = randomUUID();
+    const nextRefresh = this.signJwt({ sub: user.id, email: user.email, role: user.role, type: 'refresh', ver: user.tokenVersion, jti }, REFRESH_TTL_SECONDS);
+    const rotated = await this.usersRepository.rotateRefreshSession(claims.jti, tokenHash(refreshToken), {
+      jti, userId: user.id, tokenHash: tokenHash(nextRefresh), expiresAt: new Date(Date.now() + REFRESH_TTL_SECONDS * 1000),
+    });
+    if (!rotated) {
+      await this.usersRepository.revokeAllRefreshSessions(user.id);
+      throw new UnauthorizedException('Phát hiện refresh token đã dùng lại');
+    }
+    return { accessToken: this.signJwt({ sub: user.id, email: user.email, role: user.role, type: 'access', ver: user.tokenVersion, jti }, ACCESS_TTL_SECONDS), refreshToken: nextRefresh, expiresInSeconds: ACCESS_TTL_SECONDS, user: publicUser(user) };
+  }
+
+  async logout(rawInput: unknown) {
+    const { refreshToken } = RefreshTokenInputSchema.parse(rawInput);
+    const claims = this.verifyJwt(refreshToken, 'refresh');
+    await this.usersRepository.revokeRefreshSession(claims.jti);
+    return { loggedOut: true };
+  }
+
+  async logoutAll(userId: string) {
+    await this.usersRepository.updateUser(userId, { incrementTokenVersion: true });
+    await this.usersRepository.revokeAllRefreshSessions(userId);
+    return { loggedOut: true };
   }
 
   async listUsers(): Promise<{ items: UserProfile[] }> {

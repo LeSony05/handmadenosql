@@ -2,25 +2,63 @@ import type { AuthSession } from '@handmade/shared-types';
 
 const memberKey = 'may-len.member-session';
 let temporaryGuestId: string | undefined;
+let refreshPromise: Promise<AuthSession | null> | null = null;
+const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+
+function storedMember(): { session: AuthSession; expiresAt: number; refreshExpiresAt: number } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(memberKey);
+    if (!raw) return null;
+    const stored = JSON.parse(raw) as { session: AuthSession; expiresAt: number; refreshExpiresAt?: number };
+    return { ...stored, refreshExpiresAt: stored.refreshExpiresAt ?? stored.expiresAt + 6 * 24 * 3600_000 };
+  } catch { return null; }
+}
 
 export function getMemberSession(): AuthSession | null {
-  try {
-    const saved = window.sessionStorage.getItem(memberKey);
-    if (!saved) return null;
-    const { session, expiresAt } = JSON.parse(saved) as { session: AuthSession; expiresAt: number };
-    return expiresAt > Date.now() ? session : null;
-  } catch {
-    return null;
-  }
+  const stored = storedMember();
+  return stored && stored.refreshExpiresAt > Date.now() ? stored.session : null;
 }
 
 export function saveMemberSession(session: AuthSession) {
   window.sessionStorage.setItem(memberKey, JSON.stringify({
     session, expiresAt: Date.now() + session.expiresInSeconds * 1000,
+    refreshExpiresAt: Date.now() + 7 * 24 * 3600_000,
   }));
 }
 
+export async function refreshMemberSession(): Promise<AuthSession | null> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    const current = storedMember();
+    if (!current || current.refreshExpiresAt <= Date.now()) return null;
+    const response = await fetch(`${apiBase}/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: current.session.refreshToken }) });
+    if (!response.ok) { clearMemberSession(); return null; }
+    const session = await response.json() as AuthSession;
+    saveMemberSession(session);
+    return session;
+  })().finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
+
+export async function memberFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const current = getMemberSession();
+  const headers = new Headers(init.headers);
+  if (current) headers.set('Authorization', `Bearer ${current.accessToken}`);
+  let response = await fetch(input, { ...init, headers });
+  if (response.status === 401 && current) {
+    const renewed = await refreshMemberSession();
+    if (renewed) {
+      headers.set('Authorization', `Bearer ${renewed.accessToken}`);
+      response = await fetch(input, { ...init, headers });
+    }
+  }
+  return response;
+}
+
 export function clearMemberSession() {
+  const session = getMemberSession();
+  if (session) void fetch(`${apiBase}/auth/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }) }).catch(() => undefined);
   window.sessionStorage.removeItem(memberKey);
 }
 

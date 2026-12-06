@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongodbModule } from './database/mongodb/mongodb.module.js';
+import { RedisModule } from './database/redis/redis.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -15,6 +16,7 @@ import { VouchersModule } from './modules/vouchers/vouchers.module.js';
 @Module({
   imports: [
     MongodbModule,
+    RedisModule,
     HealthModule,
     CategoriesModule,
     ProductsModule,

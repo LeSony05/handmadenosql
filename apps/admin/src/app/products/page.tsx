@@ -13,6 +13,7 @@ import {
 import { AdminProductsTable } from '@/features/products/admin-products-table';
 import { ProductForm } from '@/features/products/product-form';
 import { StaffLogin } from '@/features/staff-login';
+import { adminFetch } from '@/features/admin-session';
 import {
   createAdminProduct,
   deleteAdminProduct,
@@ -94,7 +95,7 @@ export default function AdminProductsPage() {
 
   async function handleEdit(product: ProductSummary) {
     try {
-      const response = await fetch(`${DEFAULT_API_BASE}/products/${encodeURIComponent(product.slug)}`, {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/products/${encodeURIComponent(product.slug)}`, {
         cache: 'no-store',
         headers: session ? { Authorization: `Bearer ${session.accessToken}` } : undefined,
       });

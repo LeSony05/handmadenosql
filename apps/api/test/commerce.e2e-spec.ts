@@ -127,6 +127,7 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
 
     const historyRes = await request(app.getHttpServer())
       .get('/api/v1/activity')
+      .set('Authorization', `Bearer ${accessToken}`)
       .query({ actorId: userId });
     expect(historyRes.status).toBe(200);
     expect(historyRes.body.keyspace).toBe('handmade_activity');

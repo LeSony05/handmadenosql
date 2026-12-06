@@ -383,7 +383,7 @@ export class NosqlLabService implements OnModuleDestroy {
     return { redisKey: key, wishlisted, slugs, count: slugs.length };
   }
 
-  async trackOrderPublic(orderCode: string) {
+  async trackOrderPublic(orderCode: string, phoneLast4?: string, email?: string) {
     const code = orderCode.trim();
     if (!code) throw new BadRequestException('Vui lòng nhập mã đơn hàng');
     const ordersCol = this.mongoConnection.collection('don_hang');
@@ -393,6 +393,11 @@ export class NosqlLabService implements OnModuleDestroy {
     if (!doc) {
       throw new NotFoundException(`Không tìm thấy đơn hàng với mã "${code}"`);
     }
+    const orderPhone = String((doc['shippingAddress'] as Record<string, unknown> | undefined)?.['phone'] ?? '');
+    const orderEmail = String(doc['customerEmail'] ?? '').toLowerCase();
+    if ((!phoneLast4 || !orderPhone.endsWith(phoneLast4)) && (!email || orderEmail !== email.toLowerCase())) {
+      throw new NotFoundException('Không tìm thấy đơn hàng');
+    }
     return {
       orderCode: String(doc['orderCode']),
       status: String(doc['status'] ?? 'PENDING'),
@@ -400,15 +405,14 @@ export class NosqlLabService implements OnModuleDestroy {
       totalVnd: Number(doc['totalVnd'] ?? 0),
       createdAt: doc['createdAt'] ? new Date(doc['createdAt'] as string | Date).toISOString() : new Date().toISOString(),
       recipientCity: String((doc['shippingAddress'] as Record<string, unknown> | undefined)?.['city'] ?? 'Việt Nam'),
-      craftingAssignedTo: doc['craftingAssignedTo'] ?? null,
-      statusHistory: Array.isArray(doc['statusHistory']) ? doc['statusHistory'] : [],
+      craftingAssignedTo: doc['craftingAssignedTo'] ? { artisanName: (doc['craftingAssignedTo'] as Record<string, unknown>)['artisanName'] } : null,
+      statusHistory: Array.isArray(doc['statusHistory']) ? (doc['statusHistory'] as Array<Record<string, unknown>>).map((entry) => ({ status: entry['status'], timestamp: entry['timestamp'] })) : [],
       items: Array.isArray(doc['items'])
         ? (doc['items'] as Array<Record<string, unknown>>).map((it) => ({
             productName: String(it['productName'] ?? it['name'] ?? 'Sản phẩm Mây & Len'),
             quantity: Number(it['quantity'] ?? 1),
             unitPriceVnd: Number(it['unitPriceVnd'] ?? 0),
             variantLabel: String(it['variantLabel'] ?? ''),
-            customOptions: it['customOptions'] ?? null,
           }))
         : [],
     };

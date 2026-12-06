@@ -15,7 +15,7 @@ export class ReviewsController {
   async listReviews(
     @Query('productSlug') productSlug?: string, @Headers('authorization') authorization?: string,
   ) {
-    if (authorization) this.auth.authenticate(authorization, 'admin');
+    if (authorization) await this.auth.authenticate(authorization, 'admin');
     const result = await this.reviewsService.listReviews(productSlug);
     return authorization ? result : {
       items: result.items.map(({ orderCode: _orderCode, ...review }) => review),
@@ -24,12 +24,12 @@ export class ReviewsController {
 
   @Get('vouchers')
   async listVouchers(@Headers('authorization') authorization?: string) {
-    return this.reviewsService.listVouchers(this.auth.authenticate(authorization, 'customer').sub);
+    return this.reviewsService.listVouchers((await this.auth.authenticate(authorization, 'customer')).sub);
   }
 
   @Post()
   async createReview(@Body() body: unknown, @Headers('authorization') authorization?: string) {
-    const actor = this.auth.authenticate(authorization, 'customer');
+    const actor = await this.auth.authenticate(authorization, 'customer');
     return this.reviewsService.createReview(body, actor.sub);
   }
 
@@ -37,13 +37,13 @@ export class ReviewsController {
   async replyToReview(
     @Param('id') id: string, @Body() body: { reply?: string }, @Headers('authorization') authorization?: string,
   ) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.reviewsService.replyToReview(id, body?.reply ?? '');
   }
 
   @Post('sync-ratings')
   async syncRatings(@Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.reviewsService.syncProductRatings();
   }
 }

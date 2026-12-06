@@ -13,7 +13,7 @@ import {
   type RecommendationResponse,
   type SavedAddress,
 } from '@handmade/shared-types';
-import { clearMemberSession, getGuestSessionId, getMemberSession, saveMemberSession } from './storefront-session';
+import { clearMemberSession, getGuestSessionId, getMemberSession, memberFetch, saveMemberSession } from './storefront-session';
 
 const DEFAULT_API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -86,8 +86,8 @@ export function CustomerCommerceHub({
     async function hydrateLiveNoSqlState() {
       try {
         const [cartRes, ordersRes, recRes, actRes] = await Promise.all([
-          fetch(`${DEFAULT_API_BASE}/carts/${owner}`, { cache: 'no-store', headers }),
-          session ? fetch(`${DEFAULT_API_BASE}/orders`, { cache: 'no-store', headers }) : null,
+          memberFetch(`${DEFAULT_API_BASE}/carts/${owner}`, { cache: 'no-store', headers }),
+          session ? memberFetch(`${DEFAULT_API_BASE}/orders`, { cache: 'no-store', headers }) : null,
           fetch(`${DEFAULT_API_BASE}/recommendations/len-milk-cotton-125g?limit=4`, {
             cache: 'no-store',
           }),
@@ -157,7 +157,7 @@ export function CustomerCommerceHub({
     setChangingCart(true);
     try {
       const owner = session ? `user/${encodeURIComponent(session.user.id)}` : `guest/${guestSessionId}`;
-      const response = await fetch(`${DEFAULT_API_BASE}/carts/${owner}/items`, {
+      const response = await memberFetch(`${DEFAULT_API_BASE}/carts/${owner}/items`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -196,14 +196,14 @@ export function CustomerCommerceHub({
   useEffect(() => {
     if (!session) return;
     const controller = new AbortController();
-    void fetch(`${DEFAULT_API_BASE}/auth/addresses`, {
+    void memberFetch(`${DEFAULT_API_BASE}/auth/addresses`, {
       headers: { Authorization: `Bearer ${session.accessToken}` },
       signal: controller.signal,
     })
       .then((response) => response.ok ? response.json() : null)
       .then((data: { items: SavedAddress[] } | null) => { if (data) setAddresses(data.items); })
       .catch(() => undefined);
-    void fetch(`${DEFAULT_API_BASE}/reviews/vouchers`, {
+    void memberFetch(`${DEFAULT_API_BASE}/reviews/vouchers`, {
       headers: { Authorization: `Bearer ${session.accessToken}` },
       signal: controller.signal,
     })
@@ -228,7 +228,7 @@ export function CustomerCommerceHub({
   async function saveAddress() {
     if (!session) return;
     try {
-      const response = await fetch(`${DEFAULT_API_BASE}/auth/addresses`, {
+      const response = await memberFetch(`${DEFAULT_API_BASE}/auth/addresses`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}` },
         body: JSON.stringify({ label: addressLabel, recipientName, phone, street, district, ward, city }),
@@ -247,7 +247,7 @@ export function CustomerCommerceHub({
   async function removeSelectedAddress() {
     if (!session || !selectedAddressId) return;
     try {
-      const response = await fetch(`${DEFAULT_API_BASE}/auth/addresses/${encodeURIComponent(selectedAddressId)}`, {
+      const response = await memberFetch(`${DEFAULT_API_BASE}/auth/addresses/${encodeURIComponent(selectedAddressId)}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${session.accessToken}` },
       });
@@ -283,7 +283,7 @@ export function CustomerCommerceHub({
     setSavingReview(true);
     try {
       const productSlug = form.get('productSlug');
-      const response = await fetch(`${DEFAULT_API_BASE}/reviews`, {
+      const response = await memberFetch(`${DEFAULT_API_BASE}/reviews`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}` },
         body: JSON.stringify({
@@ -392,7 +392,7 @@ export function CustomerCommerceHub({
       if (checkoutAttempt.current?.payload !== payloadJson) checkoutAttempt.current = {
         payload: payloadJson, key: window.crypto.randomUUID(),
       };
-      const res = await fetch(`${DEFAULT_API_BASE}/orders`, {
+      const res = await memberFetch(`${DEFAULT_API_BASE}/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}`,
           'Idempotency-Key': checkoutAttempt.current.key },
@@ -423,7 +423,7 @@ export function CustomerCommerceHub({
         await onCancelOrder(orderCode);
       } else {
         if (!session) throw new Error('Vui lòng đăng nhập để hủy đơn.');
-        const response = await fetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/cancel`, {
+        const response = await memberFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/cancel`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${session.accessToken}` },
         });
@@ -545,6 +545,12 @@ export function CustomerCommerceHub({
           {session ? (
             <div className="muted">
               Email: <strong>{session.user.email}</strong> • Quyền: <strong>{session.user.role}</strong>
+              {session.user.emailVerified === false ? <div role="status">Email chưa xác minh. Kiểm tra hộp thư hoặc
+                <button type="button" className="btn btn-outline" onClick={async () => {
+                  const response = await fetch(`${DEFAULT_API_BASE}/auth/resend-verification`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: session.user.email }) });
+                  setStatusMessage(response.ok ? 'Đã gửi lại hướng dẫn xác minh email.' : 'Chưa thể gửi lại email lúc này.');
+                }}>Gửi lại email</button>
+              </div> : null}
               <button className="btn btn-outline" type="button" onClick={logout}>Đăng xuất</button>
             </div>
           ) : (

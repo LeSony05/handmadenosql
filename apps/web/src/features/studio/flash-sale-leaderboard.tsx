@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { formatVnd } from '@handmade/shared-types';
-import { getGuestSessionId, getMemberSession } from '@/features/commerce/storefront-session';
+import { getGuestSessionId, getMemberSession, memberFetch } from '@/features/commerce/storefront-session';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -92,14 +92,15 @@ export function FlashSaleLeaderboard() {
   }, []);
 
   async function handleClaimDeal(deal: FlashSaleItem) {
+    if (!getMemberSession()) { setNotice('Vui lòng đăng nhập để giữ suất ưu đãi.'); return; }
     setClaimingSlug(deal.slug);
     setNotice(null);
     const actor = getActorInfo();
     try {
-      const claimRes = await fetch(`${API_BASE}/nosql-lab/flash-sale/claim`, {
+      const claimRes = await memberFetch(`${API_BASE}/nosql-lab/flash-sale/claim`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: deal.slug, actorId: actor.actorId }),
+        headers: actor.headers,
+        body: JSON.stringify({ slug: deal.slug }),
       });
       const claimData = (await claimRes.json()) as {
         remainingSlots?: number;

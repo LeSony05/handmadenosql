@@ -45,12 +45,31 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/catalog.ts`, `packages/shared-types/src/commerce.ts`, `packages/shared-types/test/commerce-contract.test.ts`, `apps/api/src/modules/orders/order.schema.ts`, `orders.controller.ts`, `orders.repository.ts`, `orders.service.ts`, `orders.service.spec.ts`, `apps/api/src/modules/vouchers/voucher.schema.ts`, `vouchers.module.ts`, `apps/api/test/commerce.e2e-spec.ts`, `apps/api/test/checkout-concurrency.e2e-spec.ts`, `apps/web/src/features/commerce/customer-commerce-hub.tsx`, `customer-commerce-hub.test.tsx`, `voucher-bar.tsx`, `apps/web/src/app/(shop)/account/page.tsx`, `orders/track/page.tsx`, `apps/admin/src/app/marketing/page.tsx`, `apps/admin/src/features/orders/admin-orders-manager.tsx`, và file tiến độ này.
 
-## Phase 2–9
+## Phase 2 — Tài khoản, phiên đăng nhập và bảo mật API
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED` (chốt sau lần chạy gate cuối của Phase 2).
+
+- Contract dùng chung cho xác minh email, gửi lại xác minh, quên/đặt lại/đổi mật khẩu, refresh token và tra cứu đơn bằng mã kèm email hoặc 4 số cuối điện thoại.
+- API lưu hash SHA-256 của token xác minh/đặt lại và refresh token; token xác minh/đặt lại dùng một lần và có hạn. Refresh token lưu trong MongoDB với index TTL, rotation atomically, phát hiện reuse và thu hồi toàn bộ phiên. Access token kiểm tra trạng thái tài khoản, role, `tokenVersion` và trạng thái phiên trên DB. Đổi/reset mật khẩu thu hồi token cũ. Không còn mật khẩu quản trị mặc định hardcode trong production code; `.env` cục bộ có mật khẩu phát sinh ngẫu nhiên (không commit).
+- Rate limit Redis có fallback in-memory chỉ cho dev/test: login 5 lần/15 phút theo IP+email, đăng ký 30 lần/15 phút, quên mật khẩu/gửi lại xác minh 5 lần/15 phút, toàn API 300 lần/phút; trả 429 và `Retry-After`. CORS whitelist, security headers, HSTS trong production.
+- Khóa overview/dashboard/leaderboard bump cho admin; wishlist/flash sale claim dùng actor JWT; activity GET chỉ admin/chính chủ, POST có token dùng actor JWT; tra cứu đơn công khai yêu cầu yếu tố thứ hai và ẩn chi tiết nhạy cảm. Web/Admin tự refresh và retry sau 401, có trang xác minh/đặt lại mật khẩu và UI đổi mật khẩu/gửi lại xác minh.
+- Test: token rotation/reuse/logout, đổi/reset mật khẩu, token một lần/hết hạn, rate limit 429, ma trận anonymous/customer/artisan/admin, CORS/headers, tài khoản blocked, activity actor, redaction tra cứu đơn, retry 401 ở Web/Admin.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 59/59 test pass (shared 9, API 35, web 7, admin 8).
+- `npm run test:e2e -w @handmade/api`: 5/5 suites, 20/20 test pass trên `handmade_test`.
+- `npm run build`: 4/4 workspace pass.
+- `git diff --check`: pass.
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` — chưa có Resend/SMTP thật để gửi và bấm email xác minh/đặt lại trên staging; chưa có HTTPS staging và whitelist CORS production. Test email dùng outbox dev/test, chưa kiểm chứng giao nhận email thật.
+
+**Files đã làm:** `packages/shared-types/src/commerce.ts`, `packages/shared-types/test/commerce-contract.test.ts`, `.env.example`, `apps/api/src/config/environment.ts`, `apps/api/src/main.ts`, `apps/api/src/app.module.ts`, `apps/api/src/database/redis/redis-kv.service.ts`, `apps/api/src/modules/auth/{auth-mail.service.ts,rate-limit-key.ts,auth.controller.ts,auth.module.ts,auth.service.ts,auth.service.spec.ts,user.schema.ts,users.repository.ts}`, controller/module `activity-logs`, controller `carts/categories/nosql-lab/orders/products/reviews/vouchers`, `apps/api/test/{auth-security.e2e-spec.ts,commerce.e2e-spec.ts}`, `scripts/run-api-e2e.mjs`, `apps/web/src/app/(shop)/account/{page.tsx,verify-email/page.tsx,reset-password/page.tsx}`, `apps/web/src/app/(shop)/orders/track/page.tsx`, `apps/web/src/features/{commerce,studio,catalog}`, `apps/admin/src/features/{admin-session.ts,admin-session.test.ts,products/products-admin-api.ts}`, `apps/admin/src/app/{page.tsx,orders/page.tsx,products/page.tsx,customers/page.tsx,marketing/page.tsx,nosql-lab/page.tsx}` và file tiến độ này.
+
+## Phase 3–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
 | 1 — Đơn hàng, kho, voucher | CODE_AND_AUTO_TESTS_PASSED | Không yêu cầu dịch vụ ngoài | `feat(phase-1)` — xem `git log --oneline` |
-| 2 — Tài khoản, bảo mật | PENDING | PENDING | — |
+| 2 — Tài khoản, bảo mật | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-2)` — xem `git log --oneline` |
 | 3 — VNPAY | PENDING | PENDING_EXTERNAL_ENV | — |
 | 4 — Giao hàng, COD | PENDING | PENDING | — |
 | 5 — Email | PENDING | PENDING_EXTERNAL_ENV | — |

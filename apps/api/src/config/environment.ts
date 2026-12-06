@@ -8,6 +8,14 @@ export interface ApiEnvironment {
   neo4jUri?: string;
   neo4jUsername?: string;
   neo4jPassword?: string;
+  corsAllowedOrigins: string[];
+  jwtSecret?: string;
+  resendApiKey?: string;
+  emailFrom?: string;
+  webPublicUrl: string;
+  enableNosqlLab: boolean;
+  adminEmail?: string;
+  adminPassword?: string;
 }
 
 export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnvironment {
@@ -32,5 +40,13 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
     neo4jUri: env.NEO4J_URI,
     neo4jUsername: env.NEO4J_USERNAME,
     neo4jPassword: env.NEO4J_PASSWORD,
+    corsAllowedOrigins: (env.CORS_ALLOWED_ORIGINS ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001')).split(',').map((origin) => origin.trim()).filter(Boolean),
+    jwtSecret: env.JWT_SECRET,
+    resendApiKey: env.RESEND_API_KEY,
+    emailFrom: env.EMAIL_FROM,
+    webPublicUrl: env.WEB_PUBLIC_URL ?? 'http://localhost:3000',
+    enableNosqlLab: env.ENABLE_NOSQL_LAB === 'true',
+    adminEmail: env.ADMIN_EMAIL,
+    adminPassword: env.ADMIN_PASSWORD,
   };
 }

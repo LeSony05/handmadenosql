@@ -1,5 +1,7 @@
 'use client';
 
+import { adminFetch } from '@/features/admin-session';
+
 import React, { useEffect, useState } from 'react';
 import type {
   AuthSession,
@@ -29,10 +31,10 @@ export default function AdminOrdersPage() {
     if (!session) return;
     try {
       const [ordersRes, reviewsRes, usersRes, analyticsRes] = await Promise.all([
-        fetch(`${DEFAULT_API_BASE}/orders`, { cache: 'no-store', headers }),
-        session.user.role === 'admin' ? fetch(`${DEFAULT_API_BASE}/reviews`, { cache: 'no-store', headers }) : null,
-        session.user.role === 'admin' ? fetch(`${DEFAULT_API_BASE}/auth/users`, { cache: 'no-store', headers }) : null,
-        session.user.role === 'admin' ? fetch(`${DEFAULT_API_BASE}/orders/analytics`, { cache: 'no-store', headers }) : null,
+        adminFetch(`${DEFAULT_API_BASE}/orders`, { cache: 'no-store', headers }),
+        session.user.role === 'admin' ? adminFetch(`${DEFAULT_API_BASE}/reviews`, { cache: 'no-store', headers }) : null,
+        session.user.role === 'admin' ? adminFetch(`${DEFAULT_API_BASE}/auth/users`, { cache: 'no-store', headers }) : null,
+        session.user.role === 'admin' ? adminFetch(`${DEFAULT_API_BASE}/orders/analytics`, { cache: 'no-store', headers }) : null,
       ]);
       if (ordersRes.status === 401) {
         setSession(null);
@@ -67,7 +69,7 @@ export default function AdminOrdersPage() {
     const form = event.currentTarget;
     const data = new FormData(form);
     try {
-      const response = await fetch(`${DEFAULT_API_BASE}/auth/artisans`, {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/auth/artisans`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify(Object.fromEntries(data)),
@@ -86,7 +88,7 @@ export default function AdminOrdersPage() {
     event.preventDefault();
     const data = [...new FormData(event.currentTarget)].filter(([, value]) => value !== '');
     try {
-      const response = await fetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/crafting-progress`, {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/crafting-progress`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify(Object.fromEntries(data)),
@@ -106,7 +108,7 @@ export default function AdminOrdersPage() {
     extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string },
   ) {
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/status`,
         {
           method: 'PATCH',
@@ -132,7 +134,7 @@ export default function AdminOrdersPage() {
 
   async function handleSyncRatings() {
     try {
-      const res = await fetch(`${DEFAULT_API_BASE}/reviews/sync-ratings`, { method: 'POST', headers });
+      const res = await adminFetch(`${DEFAULT_API_BASE}/reviews/sync-ratings`, { method: 'POST', headers });
       if (res.ok) {
         const data = (await res.json()) as { syncedProducts: number };
         setFeedback(`Đã đồng bộ ratingSummary ($merge) cho ${data.syncedProducts} sản phẩm`);
@@ -144,7 +146,7 @@ export default function AdminOrdersPage() {
 
   async function handleReplyReview(reviewId: string, replyText: string) {
     try {
-      const res = await fetch(
+      const res = await adminFetch(
         `${DEFAULT_API_BASE}/reviews/${encodeURIComponent(reviewId)}/reply`,
         {
           method: 'PATCH',

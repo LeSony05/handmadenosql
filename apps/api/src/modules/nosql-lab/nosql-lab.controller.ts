@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { PublicOrderLookupSchema } from '@handmade/shared-types';
 import { AuthService } from '../auth/auth.service.js';
 import { NosqlLabService } from './nosql-lab.service.js';
 
@@ -11,18 +12,20 @@ export class NosqlLabController {
   ) {}
 
   @Get('overview')
-  async getOverview() {
+  async getOverview(@Headers('authorization') authorization?: string) {
+    await this.auth.authenticate(authorization, 'admin');
     return this.nosqlLabService.getOverview();
   }
 
   @Get('dashboard')
-  async getDashboard() {
+  async getDashboard(@Headers('authorization') authorization?: string) {
+    await this.auth.authenticate(authorization, 'admin');
     return this.nosqlLabService.getAdminDashboard();
   }
 
   @Delete('redis/cache')
   async flushCache(@Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.nosqlLabService.flushRedisProductCache();
   }
 
@@ -33,7 +36,8 @@ export class NosqlLabController {
   }
 
   @Post('leaderboard/bump')
-  async bumpLeaderboard(@Body() body: { productSlug?: string; delta?: number }) {
+  async bumpLeaderboard(@Body() body: { productSlug?: string; delta?: number }, @Headers('authorization') authorization?: string) {
+    await this.auth.authenticate(authorization, 'admin');
     return this.nosqlLabService.bumpLeaderboard(body.productSlug ?? '', body.delta ?? 1);
   }
 
@@ -43,8 +47,9 @@ export class NosqlLabController {
   }
 
   @Post('flash-sale/claim')
-  async claimFlashSale(@Body() body: { slug?: string; actorId?: string }) {
-    return this.nosqlLabService.claimFlashSale(body.slug ?? '', body.actorId);
+  async claimFlashSale(@Body() body: { slug?: string }, @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'customer');
+    return this.nosqlLabService.claimFlashSale(body.slug ?? '', actor.sub);
   }
 
   @Post('flash-sale/reset')
@@ -52,7 +57,7 @@ export class NosqlLabController {
     @Body() body: { slug?: string; slots?: number; ttlHours?: number },
     @Headers('authorization') authorization?: string,
   ) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.nosqlLabService.resetFlashSaleSlot(
       body.slug ?? '',
       body.slots,
@@ -61,26 +66,30 @@ export class NosqlLabController {
   }
 
   @Get('wishlist')
-  async getWishlist(@Query('actorId') actorId?: string) {
-    return this.nosqlLabService.getWishlist(actorId ?? 'guest-default');
+  async getWishlist(@Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'customer');
+    return this.nosqlLabService.getWishlist(actor.sub);
   }
 
   @Post('wishlist/toggle')
-  async toggleWishlist(@Body() body: { actorId?: string; productSlug?: string }) {
+  async toggleWishlist(@Body() body: { productSlug?: string }, @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'customer');
     return this.nosqlLabService.toggleWishlist(
-      body.actorId ?? 'guest-default',
+      actor.sub,
       body.productSlug ?? '',
     );
   }
 
   @Get('orders/track/:orderCode')
-  async trackOrder(@Param('orderCode') orderCode: string) {
-    return this.nosqlLabService.trackOrderPublic(orderCode);
+  async trackOrder(@Param('orderCode') orderCode: string, @Query('phoneLast4') phoneLast4?: string, @Query('email') email?: string) {
+    const parsed = PublicOrderLookupSchema.safeParse({ orderCode, phoneLast4, email });
+    if (!parsed.success) throw new BadRequestException({ message: 'Cần mã đơn và email hoặc 4 số cuối điện thoại', fieldErrors: parsed.error.flatten().fieldErrors });
+    return this.nosqlLabService.trackOrderPublic(parsed.data.orderCode, parsed.data.phoneLast4, parsed.data.email);
   }
 
   @Get('users')
   async listUsers(@Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     const items = await this.nosqlLabService.listUsersSummary();
     return { items };
   }
@@ -91,7 +100,7 @@ export class NosqlLabController {
     @Body() body: { role?: string },
     @Headers('authorization') authorization?: string,
   ) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.nosqlLabService.updateUserRole(id, body.role ?? '');
   }
 }

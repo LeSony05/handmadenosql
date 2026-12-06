@@ -7,6 +7,8 @@ export const UserRoleSchema = z.enum(['customer', 'artisan', 'admin']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 const PhoneSchema = z.string().trim().regex(/^(?:\+84|0)[35789][0-9]{8}$/, 'Số điện thoại Việt Nam không hợp lệ');
+const EmailSchema = z.string().trim().max(254).email('Email không hợp lệ').toLowerCase();
+const PasswordSchema = z.string().min(8, 'Mật khẩu cần ít nhất 8 ký tự').max(128, 'Mật khẩu tối đa 128 ký tự');
 
 export const CustomOptionsSchema = z.object({
   engravedName: z
@@ -22,17 +24,29 @@ export type CustomOptions = z.infer<typeof CustomOptionsSchema>;
 
 export const RegisterInputSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ và tên cần ít nhất 2 ký tự').max(100),
-  email: z.string().trim().max(254).email('Email không hợp lệ').toLowerCase(),
-  password: z.string().min(8, 'Mật khẩu cần ít nhất 8 ký tự').max(128, 'Mật khẩu tối đa 128 ký tự'),
+  email: EmailSchema,
+  password: PasswordSchema,
   phone: PhoneSchema.optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterInputSchema>;
 
 export const LoginInputSchema = z.object({
-  email: z.string().trim().max(254).email('Email không hợp lệ').toLowerCase(),
+  email: EmailSchema,
   password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(128, 'Mật khẩu tối đa 128 ký tự'),
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
+
+export const VerifyEmailInputSchema = z.object({ token: z.string().min(32).max(256) });
+export const ResendVerificationInputSchema = z.object({ email: EmailSchema });
+export const ForgotPasswordInputSchema = ResendVerificationInputSchema;
+export const ResetPasswordInputSchema = z.object({ token: z.string().min(32).max(256), newPassword: PasswordSchema });
+export const ChangePasswordInputSchema = z.object({ currentPassword: z.string().min(1), newPassword: PasswordSchema });
+export const RefreshTokenInputSchema = z.object({ refreshToken: z.string().min(32) });
+export const PublicOrderLookupSchema = z.object({
+  orderCode: z.string().trim().min(8).max(80),
+  phoneLast4: z.string().regex(/^[0-9]{4}$/).optional(),
+  email: EmailSchema.optional(),
+}).refine((value) => Boolean(value.phoneLast4 || value.email), 'Cần 4 số cuối điện thoại hoặc email đặt hàng');
 
 export const UserProfileSchema = z.object({
   id: z.string().min(1),
@@ -40,6 +54,7 @@ export const UserProfileSchema = z.object({
   email: z.string().email(),
   phone: z.string().optional(),
   role: UserRoleSchema,
+  emailVerified: z.boolean().optional(),
   status: z.enum(['active', 'blocked']).default('active'),
   createdAt: z.string().optional(),
 });

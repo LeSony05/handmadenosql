@@ -176,11 +176,6 @@ export function YarnPaletteStudio({ products }: YarnPaletteStudioProps) {
           headers: actor.headers,
           body: JSON.stringify({ productSlug: slug, quantity }),
         });
-        await fetch(`${API_BASE}/nosql-lab/leaderboard/bump`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productSlug: slug, delta: quantity }),
-        }).catch(() => undefined);
       }
 
       await fetch(`${API_BASE}/activity`, {

@@ -1,5 +1,7 @@
 'use client';
 
+import { adminFetch } from '@/features/admin-session';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { formatVnd } from '@handmade/shared-types';
 import { getAdminSession } from '@/features/admin-session';
@@ -106,7 +108,7 @@ export default function NosqlLabPage() {
   async function refreshLab() {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/nosql-lab/overview`, { cache: 'no-store' });
+      const res = await adminFetch(`${API_BASE}/nosql-lab/overview`, { cache: 'no-store' });
       if (res.ok) {
         const json = (await res.json()) as NosqlLabOverview;
         setData(json);
@@ -131,7 +133,7 @@ export default function NosqlLabPage() {
   async function handleFlushCache() {
     setNotice(null);
     const admin = getAdminSession();
-    const res = await fetch(`${API_BASE}/nosql-lab/redis/cache`, {
+    const res = await adminFetch(`${API_BASE}/nosql-lab/redis/cache`, {
       method: 'DELETE',
       headers: admin ? { Authorization: `Bearer ${admin.accessToken}` } : undefined,
     });

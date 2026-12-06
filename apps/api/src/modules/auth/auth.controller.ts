@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Inject, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Inject, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 
 @Controller('auth')
@@ -14,8 +14,38 @@ export class AuthController {
   }
 
   @Post('login')
-  async login(@Body() body: unknown) {
-    return this.authService.login(body);
+  async login(@Body() body: unknown, @Ip() ip: string) {
+    return this.authService.login(body, ip);
+  }
+
+  @Post('verify-email')
+  async verifyEmail(@Body() body: unknown) { return this.authService.verifyEmail(body); }
+
+  @Post('resend-verification')
+  async resendVerification(@Body() body: unknown) { return this.authService.resendVerification(body); }
+
+  @Post('forgot-password')
+  async forgotPassword(@Body() body: unknown) { return this.authService.forgotPassword(body); }
+
+  @Post('reset-password')
+  async resetPassword(@Body() body: unknown) { return this.authService.resetPassword(body); }
+
+  @Post('change-password')
+  async changePassword(@Body() body: unknown, @Headers('authorization') authorization?: string) {
+    const actor = await this.authService.authenticate(authorization);
+    return this.authService.changePassword(actor.sub, body);
+  }
+
+  @Post('refresh')
+  async refresh(@Body() body: unknown) { return this.authService.refresh(body); }
+
+  @Post('logout')
+  async logout(@Body() body: unknown) { return this.authService.logout(body); }
+
+  @Post('logout-all')
+  async logoutAll(@Headers('authorization') authorization?: string) {
+    const actor = await this.authService.authenticate(authorization);
+    return this.authService.logoutAll(actor.sub);
   }
 
   @Get('me')
@@ -29,29 +59,29 @@ export class AuthController {
 
   @Get('users')
   async listUsers(@Headers('authorization') authorization?: string) {
-    this.authService.authenticate(authorization, 'admin');
+    await this.authService.authenticate(authorization, 'admin');
     return this.authService.listUsers();
   }
 
   @Post('artisans')
   async createArtisan(@Body() body: unknown, @Headers('authorization') authorization?: string) {
-    this.authService.authenticate(authorization, 'admin');
+    await this.authService.authenticate(authorization, 'admin');
     const { user } = await this.authService.register(body, 'artisan');
     return user;
   }
 
   @Get('addresses')
   async getAddresses(@Headers('authorization') authorization?: string) {
-    return this.authService.getAddresses(this.authService.authenticate(authorization, 'customer').sub);
+    return this.authService.getAddresses((await this.authService.authenticate(authorization, 'customer')).sub);
   }
 
   @Post('addresses')
   async addAddress(@Body() body: unknown, @Headers('authorization') authorization?: string) {
-    return this.authService.addAddress(this.authService.authenticate(authorization, 'customer').sub, body);
+    return this.authService.addAddress((await this.authService.authenticate(authorization, 'customer')).sub, body);
   }
 
   @Delete('addresses/:id')
   async removeAddress(@Param('id') id: string, @Headers('authorization') authorization?: string) {
-    return this.authService.removeAddress(this.authService.authenticate(authorization, 'customer').sub, id);
+    return this.authService.removeAddress((await this.authService.authenticate(authorization, 'customer')).sub, id);
   }
 }

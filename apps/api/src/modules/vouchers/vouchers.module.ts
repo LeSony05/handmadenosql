@@ -251,19 +251,19 @@ export class VouchersController {
 
   @Post()
   async create(@Body() body: Record<string, unknown>, @Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.vouchersService.create(body);
   }
 
   @Patch(':id/toggle')
   async toggle(@Param('id') id: string, @Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.vouchersService.toggleActive(id);
   }
 
   @Delete(':id')
   async remove(@Param('id') id: string, @Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.vouchersService.remove(id);
   }
 

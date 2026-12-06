@@ -37,6 +37,30 @@ export class RedisKeyValueService implements RedisKeyValueStorePort, OnModuleDes
     { value: number; expiresAtMs: number }
   >();
 
+  async incrementWindow(key: string, ttlSeconds: number): Promise<{ count: number; retryAfter: number }> {
+    const client = await this.getClient();
+    if (client) {
+      try {
+        const result = await client.eval(
+          "local count=redis.call('INCR',KEYS[1]); if count==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return {count,redis.call('TTL',KEYS[1])}",
+          { keys: [key], arguments: [String(ttlSeconds)] },
+        ) as number[];
+        return { count: Number(result[0]), retryAfter: Math.max(1, Number(result[1])) };
+      } catch {
+        if (process.env.NODE_ENV === 'production') throw new Error('Redis rate limiter unavailable');
+      }
+    }
+    if (process.env.NODE_ENV === 'production') throw new Error('Redis rate limiter unavailable');
+    const current = this.fallbackCounters.get(key);
+    const now = Date.now();
+    if (!current || current.expiresAtMs <= now) {
+      this.fallbackCounters.set(key, { value: 1, expiresAtMs: now + ttlSeconds * 1000 });
+      return { count: 1, retryAfter: ttlSeconds };
+    }
+    current.value++;
+    return { count: current.value, retryAfter: Math.max(1, Math.ceil((current.expiresAtMs - now) / 1000)) };
+  }
+
   private async getClient(): Promise<RedisClientType | null> {
     const { redisUrl } = loadEnvironment();
     const url = redisUrl ?? 'redis://127.0.0.1:6379';

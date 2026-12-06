@@ -1,5 +1,7 @@
 'use client';
 
+import { adminFetch } from '@/features/admin-session';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { formatVnd } from '@handmade/shared-types';
 
@@ -42,7 +44,7 @@ export default function AdminDashboardPage() {
   async function loadDashboard() {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/nosql-lab/dashboard`, { cache: 'no-store' });
+      const res = await adminFetch(`${API_BASE}/nosql-lab/dashboard`, { cache: 'no-store' });
       if (res.ok) {
         setData((await res.json()) as DashboardData);
       }

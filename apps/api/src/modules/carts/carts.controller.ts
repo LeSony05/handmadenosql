@@ -22,8 +22,8 @@ export class CartsController {
     private readonly auth: AuthService,
   ) {}
 
-  private requireOwner(userId: string, authorization?: string) {
-    if (this.auth.authenticate(authorization, 'customer').sub !== userId) {
+  private async requireOwner(userId: string, authorization?: string) {
+    if ((await this.auth.authenticate(authorization, 'customer')).sub !== userId) {
       throw new ForbiddenException('Giỏ hàng thuộc về tài khoản khác');
     }
   }
@@ -53,7 +53,7 @@ export class CartsController {
 
   @Get('user/:userId')
   async getUserCart(@Param('userId') userId: string, @Headers('authorization') authorization?: string) {
-    this.requireOwner(userId, authorization);
+    await this.requireOwner(userId, authorization);
     return this.cartsService.getCart('user', userId);
   }
 
@@ -61,7 +61,7 @@ export class CartsController {
   async addUserCartItem(
     @Param('userId') userId: string, @Body() body: unknown, @Headers('authorization') authorization?: string,
   ) {
-    this.requireOwner(userId, authorization);
+    await this.requireOwner(userId, authorization);
     return this.cartsService.upsertCartItem('user', userId, body);
   }
 
@@ -69,7 +69,7 @@ export class CartsController {
   async setUserCartQuantity(
     @Param('userId') userId: string, @Body() body: unknown, @Headers('authorization') authorization?: string,
   ) {
-    this.requireOwner(userId, authorization);
+    await this.requireOwner(userId, authorization);
     return this.cartsService.setQuantity('user', userId, body);
   }
 
@@ -79,13 +79,13 @@ export class CartsController {
     @Param('productSlug') productSlug: string,
     @Headers('authorization') authorization?: string,
   ) {
-    this.requireOwner(userId, authorization);
+    await this.requireOwner(userId, authorization);
     return this.cartsService.removeCartItem('user', userId, productSlug);
   }
 
   @Post('merge')
   async mergeGuestCart(@Body() body: Record<string, unknown>, @Headers('authorization') authorization?: string) {
-    const actor = this.auth.authenticate(authorization, 'customer');
+    const actor = await this.auth.authenticate(authorization, 'customer');
     return this.cartsService.mergeGuestCart({ ...body, userId: actor.sub });
   }
 }

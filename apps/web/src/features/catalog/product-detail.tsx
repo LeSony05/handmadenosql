@@ -8,7 +8,7 @@ import {
   type ReviewSummary,
 } from '@handmade/shared-types';
 import { ProductCard } from './product-card';
-import { getGuestSessionId, getMemberSession } from '../commerce/storefront-session';
+import { getGuestSessionId, getMemberSession, memberFetch } from '../commerce/storefront-session';
 
 const bundledKitGuides = new Map([
   ['bo-kit-moc-tulip', 'tulip'],
@@ -399,11 +399,11 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                 className="btn btn-outline"
                 aria-label="Lưu vào danh sách yêu thích"
                 onClick={async () => {
-                  const res = await fetch(`${DEFAULT_API_BASE}/nosql-lab/wishlist/toggle`, {
+                  if (!getMemberSession()) { setCartFeedback('Vui lòng đăng nhập để lưu sản phẩm yêu thích.'); return; }
+                  const res = await memberFetch(`${DEFAULT_API_BASE}/nosql-lab/wishlist/toggle`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                      actorId: getGuestSessionId(),
                       productSlug: product.slug,
                     }),
                   }).catch(() => null);

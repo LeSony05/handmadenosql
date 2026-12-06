@@ -1,3 +1,4 @@
+import { adminFetch } from '@/features/admin-session';
 import type {
   CreateProductInput,
   PaginatedProducts,
@@ -12,7 +13,7 @@ export async function listAdminProducts(
   baseUrl: string = DEFAULT_API_BASE,
   token?: string,
 ): Promise<PaginatedProducts> {
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/products?limit=48`, {
+  const response = await adminFetch(`${baseUrl.replace(/\/$/, '')}/products?limit=48`, {
     cache: 'no-store',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
@@ -27,7 +28,7 @@ export async function createAdminProduct(
   baseUrl: string = DEFAULT_API_BASE,
   token?: string,
 ): Promise<ProductDetail> {
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/products`, {
+  const response = await adminFetch(`${baseUrl.replace(/\/$/, '')}/products`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(input),
@@ -45,7 +46,7 @@ export async function updateAdminProduct(
   baseUrl: string = DEFAULT_API_BASE,
   token?: string,
 ): Promise<ProductDetail> {
-  const response = await fetch(
+  const response = await adminFetch(
     `${baseUrl.replace(/\/$/, '')}/products/${encodeURIComponent(id)}`,
     {
       method: 'PATCH',
@@ -65,7 +66,7 @@ export async function deleteAdminProduct(
   baseUrl: string = DEFAULT_API_BASE,
   token?: string,
 ): Promise<{ deleted: true; id: string }> {
-  const response = await fetch(
+  const response = await adminFetch(
     `${baseUrl.replace(/\/$/, '')}/products/${encodeURIComponent(id)}`,
     {
       method: 'DELETE',

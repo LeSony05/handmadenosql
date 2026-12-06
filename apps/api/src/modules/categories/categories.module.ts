@@ -102,7 +102,7 @@ export class CategoriesController {
 
   @Post()
   async createCategory(@Body() body: unknown, @Headers('authorization') authorization?: string) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     const parsed = CreateCategoryInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues);
     return this.writes.create(parsed.data);
@@ -114,7 +114,7 @@ export class CategoriesController {
     @Body() body: unknown,
     @Headers('authorization') authorization?: string,
   ) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     const parsed = CategoryTemplateSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues);
     return this.writes.updateTemplate(slug, parsed.data);
@@ -125,7 +125,7 @@ export class CategoriesController {
     @Param('slug') slug: string,
     @Headers('authorization') authorization?: string,
   ) {
-    this.auth.authenticate(authorization, 'admin');
+    await this.auth.authenticate(authorization, 'admin');
     return this.writes.deleteBySlug(slug);
   }
 }

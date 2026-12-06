@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { formatVnd, VoucherInputSchema, type AuthSession, type VoucherDto } from '@handmade/shared-types';
-import { getAdminSession, saveAdminSession } from '@/features/admin-session';
+import { adminFetch, getAdminSession, saveAdminSession } from '@/features/admin-session';
 import { StaffLogin } from '@/features/staff-login';
 
 const API_BASE =
@@ -83,7 +83,7 @@ export default function AdminMarketingPage() {
       setFeedback(parsed.error.issues[0]?.message ?? 'Thông tin mã giảm giá không hợp lệ');
       return;
     }
-    const res = await fetch(`${API_BASE}/vouchers`, {
+    const res = await adminFetch(`${API_BASE}/vouchers`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -103,7 +103,7 @@ export default function AdminMarketingPage() {
   }
 
   async function handleToggleVoucher(id: string) {
-    await fetch(`${API_BASE}/vouchers/${id}/toggle`, {
+    await adminFetch(`${API_BASE}/vouchers/${id}/toggle`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${session!.accessToken}` },
     });
@@ -111,7 +111,7 @@ export default function AdminMarketingPage() {
   }
 
   async function handleDeleteVoucher(id: string) {
-    await fetch(`${API_BASE}/vouchers/${id}`, {
+    await adminFetch(`${API_BASE}/vouchers/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${session!.accessToken}` },
     });
@@ -120,7 +120,7 @@ export default function AdminMarketingPage() {
   }
 
   async function handleResetFlashSale(deal: FlashSaleItem) {
-    const res = await fetch(`${API_BASE}/nosql-lab/flash-sale/reset`, {
+    const res = await adminFetch(`${API_BASE}/nosql-lab/flash-sale/reset`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

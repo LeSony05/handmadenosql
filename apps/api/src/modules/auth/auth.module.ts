@@ -1,8 +1,11 @@
 import { Module, OnModuleInit, Inject } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthController } from './auth.controller.js';
-import { AuthService, DEMO_ADMIN_PASSWORD, hashPassword } from './auth.service.js';
+import { AuthService, hashPassword, verifyPassword } from './auth.service.js';
 import { User, UserSchema } from './user.schema.js';
+import { AuthMailService } from './auth-mail.service.js';
+import { loadEnvironment } from '../../config/environment.js';
+import { RedisModule } from '../../database/redis/redis.module.js';
 import {
   MongooseUsersRepository,
   USERS_REPOSITORY,
@@ -10,7 +13,7 @@ import {
 } from './users.repository.js';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+  imports: [RedisModule, MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
   controllers: [AuthController],
   providers: [
     MongooseUsersRepository,
@@ -19,6 +22,7 @@ import {
       useExisting: MongooseUsersRepository,
     },
     AuthService,
+    AuthMailService,
   ],
   exports: [AuthService, USERS_REPOSITORY],
 })
@@ -30,9 +34,10 @@ export class AuthModule implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     const production = process.env.NODE_ENV === 'production';
-    const email = process.env.ADMIN_EMAIL?.trim().toLowerCase() || (production ? '' : 'admin@mayvalen.vn');
-    const password = process.env.ADMIN_PASSWORD || (production ? '' : DEMO_ADMIN_PASSWORD);
-    if (process.env.SKIP_CATALOG_SEED === 'true' || (production && (!email || password.length < 12))) return;
+    const config = loadEnvironment();
+    const email = config.adminEmail?.trim().toLowerCase() || (production ? '' : 'admin@mayvalen.vn');
+    const password = config.adminPassword ?? '';
+    if (process.env.SKIP_CATALOG_SEED === 'true' || !email || password.length < 12) return;
     try {
       const existingAdmin = await this.usersRepository.findByEmail(email);
       if (!existingAdmin) {
@@ -43,17 +48,9 @@ export class AuthModule implements OnModuleInit {
           phone: '0901234567',
           role: 'admin',
         });
-      }
-      if (production) return;
-      const existingCustomer = await this.usersRepository.findByEmail('minhanh@email.com');
-      if (!existingCustomer) {
-        await this.usersRepository.create({
-          fullName: 'Minh Anh',
-          email: 'minhanh@email.com',
-          passwordHash: hashPassword('handmade_customer_2026'),
-          phone: '0902345678',
-          role: 'customer',
-        });
+      } else if (!production && !verifyPassword(password, existingAdmin.passwordHash)) {
+        await this.usersRepository.updateUser(existingAdmin.id, { passwordHash: hashPassword(password), incrementTokenVersion: true });
+        await this.usersRepository.revokeAllRefreshSessions(existingAdmin.id);
       }
     } catch {
       // ignore seed errors in isolated tests

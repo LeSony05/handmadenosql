@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { SavedAddress, UserProfile, UserRole } from '@handmade/shared-types';
@@ -8,12 +8,32 @@ export const USERS_REPOSITORY = Symbol('USERS_REPOSITORY');
 
 export interface StoredUserRecord extends UserProfile {
   passwordHash: string;
+  tokenVersion: number;
+  emailVerificationTokenHash?: string;
+  emailVerificationExpiresAt?: Date;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: Date;
+}
+
+export interface StoredRefreshSession {
+  jti: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  revokedAt?: Date;
 }
 
 export interface UsersRepositoryPort {
   findByEmail(email: string): Promise<StoredUserRecord | null>;
   findById(id: string): Promise<StoredUserRecord | null>;
   findAll(): Promise<UserProfile[]>;
+  updateUser(id: string, patch: Partial<Pick<StoredUserRecord, 'passwordHash' | 'emailVerified' | 'emailVerificationTokenHash' | 'emailVerificationExpiresAt' | 'passwordResetTokenHash' | 'passwordResetExpiresAt'>> & { incrementTokenVersion?: boolean }): Promise<StoredUserRecord | null>;
+  consumeToken(kind: 'emailVerification' | 'passwordReset', tokenHash: string, patch: Partial<Pick<StoredUserRecord, 'passwordHash' | 'emailVerified'>>): Promise<StoredUserRecord | null>;
+  createRefreshSession(session: StoredRefreshSession): Promise<void>;
+  rotateRefreshSession(oldJti: string, tokenHash: string, next: StoredRefreshSession): Promise<boolean>;
+  findRefreshSession(jti: string): Promise<StoredRefreshSession | null>;
+  revokeRefreshSession(jti: string): Promise<void>;
+  revokeAllRefreshSessions(userId: string): Promise<void>;
   listAddresses?(id: string): Promise<SavedAddress[]>;
   addAddress?(id: string, address: SavedAddress): Promise<boolean>;
   removeAddress?(id: string, addressId: string): Promise<boolean>;
@@ -34,17 +54,87 @@ function toStoredRecord(doc: User & { _id: unknown }): StoredUserRecord {
     passwordHash: doc.passwordHash,
     phone: doc.phone,
     role: doc.role ?? 'customer',
+    emailVerified: doc.emailVerified ?? false,
+    tokenVersion: doc.tokenVersion ?? 0,
+    emailVerificationTokenHash: doc.emailVerificationTokenHash,
+    emailVerificationExpiresAt: doc.emailVerificationExpiresAt,
+    passwordResetTokenHash: doc.passwordResetTokenHash,
+    passwordResetExpiresAt: doc.passwordResetExpiresAt,
     status: doc.status ?? 'active',
     createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
   };
 }
 
 @Injectable()
-export class MongooseUsersRepository implements UsersRepositoryPort {
+export class MongooseUsersRepository implements UsersRepositoryPort, OnModuleInit {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
   ) {}
+
+  private get sessions() {
+    return this.userModel.db.collection<StoredRefreshSession>('auth_refresh_sessions');
+  }
+
+  async onModuleInit(): Promise<void> {
+    await Promise.all([
+      this.sessions.createIndex({ jti: 1 }, { unique: true }),
+      this.sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      this.sessions.createIndex({ userId: 1, revokedAt: 1 }),
+    ]);
+  }
+
+  async updateUser(id: string, patch: Partial<Pick<StoredUserRecord, 'passwordHash' | 'emailVerified' | 'emailVerificationTokenHash' | 'emailVerificationExpiresAt' | 'passwordResetTokenHash' | 'passwordResetExpiresAt'>> & { incrementTokenVersion?: boolean }) {
+    const { incrementTokenVersion, ...fields } = patch;
+    const doc = await this.userModel.findByIdAndUpdate(id, {
+      $set: fields,
+      ...(incrementTokenVersion ? { $inc: { tokenVersion: 1 } } : {}),
+    }, { new: true }).lean().exec();
+    return doc ? toStoredRecord(doc as User & { _id: unknown }) : null;
+  }
+
+  async consumeToken(kind: 'emailVerification' | 'passwordReset', tokenHash: string, patch: Partial<Pick<StoredUserRecord, 'passwordHash' | 'emailVerified'>>) {
+    const tokenField = kind === 'emailVerification' ? 'emailVerificationTokenHash' : 'passwordResetTokenHash';
+    const expiryField = kind === 'emailVerification' ? 'emailVerificationExpiresAt' : 'passwordResetExpiresAt';
+    const doc = await this.userModel.findOneAndUpdate({ [tokenField]: tokenHash, [expiryField]: { $gt: new Date() } }, {
+      $set: patch,
+      $unset: { [tokenField]: '', [expiryField]: '' },
+      ...(kind === 'passwordReset' ? { $inc: { tokenVersion: 1 } } : {}),
+    }, { new: true }).lean().exec();
+    return doc ? toStoredRecord(doc as User & { _id: unknown }) : null;
+  }
+
+  async createRefreshSession(session: StoredRefreshSession): Promise<void> {
+    await this.sessions.insertOne(session);
+  }
+
+  async findRefreshSession(jti: string): Promise<StoredRefreshSession | null> {
+    return this.sessions.findOne({ jti });
+  }
+
+  async rotateRefreshSession(oldJti: string, tokenHash: string, next: StoredRefreshSession): Promise<boolean> {
+    const session = await this.userModel.db.startSession();
+    try {
+      let rotated = false;
+      await session.withTransaction(async () => {
+        const updated = await this.sessions.updateOne({ jti: oldJti, tokenHash, revokedAt: { $exists: false }, expiresAt: { $gt: new Date() } }, { $set: { revokedAt: new Date() } }, { session });
+        if (updated.modifiedCount !== 1) return;
+        await this.sessions.insertOne(next, { session });
+        rotated = true;
+      });
+      return rotated;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async revokeRefreshSession(jti: string): Promise<void> {
+    await this.sessions.updateOne({ jti }, { $set: { revokedAt: new Date() } });
+  }
+
+  async revokeAllRefreshSessions(userId: string): Promise<void> {
+    await this.sessions.updateMany({ userId, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
+  }
 
   async findByEmail(email: string): Promise<StoredUserRecord | null> {
     const doc = await this.userModel.findOne({ email: email.toLowerCase().trim() }).lean().exec();
@@ -59,8 +149,9 @@ export class MongooseUsersRepository implements UsersRepositoryPort {
   async findAll(): Promise<UserProfile[]> {
     const docs = await this.userModel.find().sort({ createdAt: -1 }).lean().exec();
     return docs.map((doc) => {
-      const { passwordHash: _p, ...profile } = toStoredRecord(doc as User & { _id: unknown });
-      return profile;
+      const user = toStoredRecord(doc as User & { _id: unknown });
+      return { id: user.id, fullName: user.fullName, email: user.email, phone: user.phone,
+        role: user.role, status: user.status, emailVerified: user.emailVerified, createdAt: user.createdAt };
     });
   }
 

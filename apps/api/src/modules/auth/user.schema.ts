@@ -24,6 +24,24 @@ export class User {
   @Prop({ type: String, required: true, default: 'active' })
   status!: 'active' | 'blocked';
 
+  @Prop({ type: Boolean, default: false })
+  emailVerified!: boolean;
+
+  @Prop({ type: String })
+  emailVerificationTokenHash?: string;
+
+  @Prop({ type: Date })
+  emailVerificationExpiresAt?: Date;
+
+  @Prop({ type: String })
+  passwordResetTokenHash?: string;
+
+  @Prop({ type: Date })
+  passwordResetExpiresAt?: Date;
+
+  @Prop({ type: Number, default: 0 })
+  tokenVersion!: number;
+
   @Prop({ type: [Object], default: [] })
   addresses?: SavedAddress[];
 

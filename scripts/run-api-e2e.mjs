@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 if (process.env.NODE_ENV === 'production') {
   throw new Error('E2E must not run with NODE_ENV=production');
 }
+process.env.ADMIN_EMAIL = 'admin@mayvalen.vn';
+process.env.ADMIN_PASSWORD = 'handmade_admin_2026';
 
 const sourceUri = process.env.MONGODB_URI;
 if (!sourceUri) {
