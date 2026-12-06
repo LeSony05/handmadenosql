@@ -358,6 +358,17 @@ export const UpdateCodStatusInputSchema = z.object({
   status: z.enum(['COLLECTED_BY_CARRIER', 'REMITTED_TO_SHOP', 'FAILED']),
   note: z.string().trim().max(300).optional(),
 });
+
+export const EmailTemplateKindSchema = z.enum(['verify-email', 'reset-password', 'order-confirmation',
+  'payment-update', 'shipping-update']);
+export type EmailTemplateKind = z.infer<typeof EmailTemplateKindSchema>;
+export const EmailLogStatusSchema = z.enum(['PENDING', 'SENT', 'FAILED']);
+export const EmailLogSchema = z.object({
+  id: z.string(), kind: EmailTemplateKindSchema, to: z.string().email(),
+  status: EmailLogStatusSchema, attempts: z.number().int().nonnegative(),
+  nextAttemptAt: z.string().datetime().optional(), sentAt: z.string().datetime().optional(),
+  lastError: z.string().optional(), createdAt: z.string().datetime(),
+});
 export type UpdateOrderStatusInput = z.infer<typeof UpdateOrderStatusInputSchema>;
 
 // --- Stage 8: Reviews & Cassandra Activity Log Contracts ---

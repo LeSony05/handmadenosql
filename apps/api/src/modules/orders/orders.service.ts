@@ -25,6 +25,9 @@ import {
 import { VouchersService } from '../vouchers/vouchers.module.js';
 import { ORDERS_REPOSITORY, type OrdersRepositoryPort } from './orders.repository.js';
 import { VnpayService } from './vnpay.service.js';
+import { EmailService } from '../notifications/email.service.js';
+import { renderEmail } from '../notifications/email-templates.js';
+import { loadEnvironment } from '../../config/environment.js';
 
 export const ORDER_SIDE_EFFECTS_PORT = Symbol('ORDER_SIDE_EFFECTS_PORT');
 
@@ -57,7 +60,18 @@ export class OrdersService {
     private readonly vnpay?: VnpayService,
     @Optional() @Inject(ShippingService)
     private readonly shipping?: ShippingService,
+    @Optional() @Inject(EmailService)
+    private readonly email?: EmailService,
   ) {}
+
+  private async notifyOrder(order: OrderDetail, kind: 'payment-update' | 'shipping-update', status: string) {
+    if (!order.customerEmail || !this.email) return;
+    const trackingUrl = new URL('/orders/track', loadEnvironment().webPublicUrl);
+    trackingUrl.searchParams.set('code', order.orderCode);
+    await this.email.enqueue(kind, { to: order.customerEmail,
+      ...renderEmail(kind, { order, status, trackingUrl: trackingUrl.toString() }) }).catch((error) =>
+      this.logger.warn(`Không thể đưa email đơn ${order.orderCode} vào outbox: ${(error as Error).message}`));
+  }
 
   async placeOrder(rawInput: unknown, rawIdempotencyKey?: string): Promise<OrderDetail> {
     const parsed = CreateOrderInputSchema.safeParse(rawInput);
@@ -285,7 +299,9 @@ export class OrdersService {
     if (!parsed.success || !this.ordersRepository.updateCraftingProgress) {
       throw new BadRequestException('Thông tin tiến độ không hợp lệ');
     }
-    return this.ordersRepository.updateCraftingProgress(id, parsed.data, actor);
+    const order = await this.ordersRepository.updateCraftingProgress(id, parsed.data, actor);
+    await this.notifyOrder(order, 'shipping-update', 'Tiến độ chế tác đã cập nhật');
+    return order;
   }
 
   async getOrder(codeOrId: string): Promise<OrderDetail> {
@@ -352,6 +368,9 @@ export class OrdersService {
     if (!updated) {
       throw new NotFoundException(`Không tìm thấy đơn hàng "${codeOrId}"`);
     }
+    if (['CRAFTING', 'SHIPPING', 'DELIVERED', 'DELIVERY_FAILED', 'RETURNED'].includes(updated.status)) {
+      await this.notifyOrder(updated, 'shipping-update', updated.status);
+    }
     return updated;
   }
 
@@ -376,10 +395,14 @@ export class OrdersService {
     meta: { source?: 'IPN' | 'QUERYDR'; responseCode?: string; transactionStatus?: string; bankCode?: string; payDate?: string } = {}) {
     const order = await this.ordersRepository.findByCodeOrId(id);
     if (!order || order.paymentMethod !== 'VNPAY_QR') return '01';
-    if (this.ordersRepository.applyVnpayResult) return this.ordersRepository.applyVnpayResult(id, amount, {
+    if (this.ordersRepository.applyVnpayResult) {
+      const code = await this.ordersRepository.applyVnpayResult(id, amount, {
       source: meta.source ?? 'IPN', transactionNo, successful, responseCode: meta.responseCode,
       transactionStatus: meta.transactionStatus, bankCode: meta.bankCode, payDate: meta.payDate,
-    });
+      });
+      if (code === '00' && successful) await this.notifyOrder(await this.getOrder(id), 'payment-update', 'PAID');
+      return code;
+    }
     return '99';
   }
 
@@ -404,7 +427,8 @@ export class OrdersService {
         bankCode: result.bankCode, payDate: result.payDate,
       });
     } else if (result.state === 'NOT_FOUND' && order.paymentExpiresAt && new Date(order.paymentExpiresAt).getTime() + 2 * 60_000 < Date.now()) {
-      await this.ordersRepository.expireVnpayOnce?.(order.id);
+      const expired = await this.ordersRepository.expireVnpayOnce?.(order.id);
+      if (expired) await this.notifyOrder(expired, 'payment-update', 'EXPIRED');
     } else if (result.state === 'UNKNOWN') {
       throw new BadRequestException('VNPAY chưa trả kết quả đối soát tin cậy');
     }

@@ -99,7 +99,23 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/commerce.ts`, `apps/api/src/app.module.ts`, `apps/api/src/modules/shipping/{shipping.module.ts,shipping.controller.ts,shipping.service.ts,shipping.service.spec.ts}`, `apps/api/src/modules/carts/{carts.module.ts,carts.service.ts}`, `apps/api/src/modules/orders/{order.schema.ts,orders.controller.ts,orders.module.ts,orders.repository.ts,orders.service.ts,orders.service.spec.ts}`, `apps/api/src/modules/nosql-lab/nosql-lab.service.ts`, `apps/api/test/shipping.e2e-spec.ts`, `apps/web/src/features/commerce/customer-commerce-hub.tsx`, `apps/web/src/app/(shop)/orders/track/page.tsx`, `apps/admin/src/app/orders/page.tsx`, `apps/admin/src/features/orders/admin-orders-manager.tsx` và file tiến độ này.
 
-## Phase 5–9
+## Phase 5 — Transactional Email
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED` cho 5 luồng email và outbox/retry.
+
+- Contract chung thêm loại template, trạng thái và schema email log. Module `notifications` có template HTML tiếng Việt responsive, escape dữ liệu khách và nội dung cá nhân hóa; plain text giữ link thao tác.
+- Outbox MongoDB lưu payload bằng AES-256-GCM, log `PENDING/SENT/FAILED`, claim theo lease, tối đa 3 lần thử với backoff; transport có console/in-memory cho dev/test, Resend HTTP và SMTP qua Nodemailer cho production. Thất bại của transport được ghi `FAILED`, không rollback đơn đã tạo.
+- Auth phát email xác minh/đặt lại; order phát xác nhận đặt hàng, thanh toán VNPAY thành công/hết hạn, cập nhật chế tác/giao hàng. Test e2e xác minh event/log/transport và retry sau lỗi giả lập.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 68/68 test pass (shared 9, API 44, web 7, admin 8).
+- `npm run test:e2e -w @handmade/api`: 8/8 suites, 31/31 test pass trên `handmade_test`. Lần chạy cuối có MongoDB/Redis thật; Cassandra/Neo4j tạm dừng vì Docker VM quá tải, các adapter dùng fallback. Tích hợp sống Cassandra/Neo4j đã qua gate của các Phase trước nhưng cần kiểm tra lại khi host đủ tài nguyên.
+- `npm run build`: 4/4 workspace pass.
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` — chưa có SMTP/Resend credentials, địa chỉ gửi được xác thực và HTTPS staging; email thật chưa được gửi tới hộp thư.
+
+**Files đã làm:** `packages/shared-types/src/commerce.ts`, `.env.example`, `apps/api/package.json`, `package-lock.json`, `apps/api/src/config/environment.ts`, `apps/api/src/modules/notifications/{notifications.module.ts,email.service.ts,email-templates.ts,email-log.schema.ts,email-templates.spec.ts}`, `apps/api/src/modules/auth/{auth-mail.service.ts,auth.module.ts}`, `apps/api/src/modules/orders/{orders.module.ts,orders.service.ts}`, `apps/api/test/{notifications.e2e-spec.ts,vnpay.e2e-spec.ts}`, `apps/api/vitest.e2e.config.ts`, `apps/web/vitest.config.mts`, `apps/admin/vitest.config.mts` và file tiến độ này.
+
+## Phase 6–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
@@ -107,7 +123,7 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 | 2 — Tài khoản, bảo mật | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-2)` — xem `git log --oneline` |
 | 3 — VNPAY | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-3)` — xem `git log --oneline` |
 | 4 — Giao hàng, COD | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-4)` — xem `git log --oneline` |
-| 5 — Email | PENDING | PENDING_EXTERNAL_ENV | — |
+| 5 — Email | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-5)` — xem `git log --oneline` |
 | 6 — Checkout, đổi trả | PENDING | PENDING | — |
 | 7 — Kho, ảnh, CSKH | PENDING | PENDING_EXTERNAL_ENV | — |
 | 8 — GHN | PENDING | PENDING_EXTERNAL_ENV | — |

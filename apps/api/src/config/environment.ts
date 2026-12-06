@@ -12,6 +12,11 @@ export interface ApiEnvironment {
   jwtSecret?: string;
   resendApiKey?: string;
   emailFrom?: string;
+  emailProvider: 'console' | 'smtp' | 'resend';
+  smtpHost?: string;
+  smtpPort: number;
+  smtpUser?: string;
+  smtpPass?: string;
   webPublicUrl: string;
   enableNosqlLab: boolean;
   adminEmail?: string;
@@ -50,6 +55,11 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
     jwtSecret: env.JWT_SECRET,
     resendApiKey: env.RESEND_API_KEY,
     emailFrom: env.EMAIL_FROM,
+    emailProvider: env.EMAIL_PROVIDER === 'smtp' ? 'smtp' : env.EMAIL_PROVIDER === 'resend' ? 'resend' : 'console',
+    smtpHost: env.SMTP_HOST,
+    smtpPort: Number(env.SMTP_PORT ?? 587),
+    smtpUser: env.SMTP_USER,
+    smtpPass: env.SMTP_PASS,
     webPublicUrl: env.WEB_PUBLIC_URL ?? 'http://localhost:3000',
     enableNosqlLab: env.ENABLE_NOSQL_LAB === 'true',
     adminEmail: env.ADMIN_EMAIL,

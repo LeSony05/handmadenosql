@@ -14,6 +14,10 @@ import { CartsService } from '../carts/carts.service.js';
 import { ProductsModule } from '../products/products.module.js';
 import { VouchersModule } from '../vouchers/vouchers.module.js';
 import { ShippingModule } from '../shipping/shipping.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
+import { EmailService } from '../notifications/email.service.js';
+import { renderEmail } from '../notifications/email-templates.js';
+import { loadEnvironment } from '../../config/environment.js';
 import { RecommendationsModule } from '../recommendations/recommendations.module.js';
 import {
   NEO4J_RECOMMENDATION_GRAPH,
@@ -37,9 +41,16 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
     private readonly activityLogsService: ActivityLogsService,
     @Inject(NEO4J_RECOMMENDATION_GRAPH)
     private readonly neo4jGraph: Neo4jRecommendationGraphPort,
+    @Inject(EmailService) private readonly email: EmailService,
   ) {}
 
   async onOrderCommitted(order: OrderDetail, guestSessionId?: string): Promise<void> {
+    if (order.customerEmail) {
+      const trackingUrl = new URL('/orders/track', loadEnvironment().webPublicUrl);
+      trackingUrl.searchParams.set('code', order.orderCode);
+      await this.email.enqueue('order-confirmation', { to: order.customerEmail,
+        ...renderEmail('order-confirmation', { order, trackingUrl: trackingUrl.toString() }) }).catch(() => undefined);
+    }
     const actorId = order.userId ?? guestSessionId ?? 'guest';
 
     if (order.userId) {
@@ -80,6 +91,7 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
     ProductsModule,
     VouchersModule,
     ShippingModule,
+    NotificationsModule,
     CartsModule,
     ActivityLogsModule,
     RecommendationsModule,

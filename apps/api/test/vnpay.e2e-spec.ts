@@ -12,6 +12,7 @@ import { Order } from '../src/modules/orders/order.schema.js';
 import { Product } from '../src/modules/products/product.schema.js';
 import { Voucher } from '../src/modules/vouchers/voucher.schema.js';
 import { VnpayExpiryWorker } from '../src/modules/orders/vnpay-expiry.worker.js';
+import { EmailLog } from '../src/modules/notifications/email-log.schema.js';
 
 const secret = 'vnpay-e2e-secret';
 const tmnCode = 'DEMOV210';
@@ -27,6 +28,7 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
   let products: Model<Product>;
   let orders: Model<Order>;
   let vouchers: Model<Voucher>;
+  let emailLogs: Model<EmailLog>;
   let customerToken: string;
   let adminToken: string;
 
@@ -41,6 +43,7 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
     products = app.get<Model<Product>>(getModelToken(Product.name));
     orders = app.get<Model<Order>>(getModelToken(Order.name));
     vouchers = app.get<Model<Voucher>>(getModelToken(Voucher.name));
+    emailLogs = app.get<Model<EmailLog>>(getModelToken(EmailLog.name));
     await Promise.all([products.init(), orders.init(), vouchers.init()]);
     const customer = await request(app.getHttpServer()).post('/api/v1/auth/register').send({
       fullName: 'Người mua VNPAY', email: `vnpay-${randomUUID()}@example.invalid`, password: 'test-only-1234',
@@ -122,6 +125,7 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
     const saved = await orders.findById(order.id).lean();
     expect(saved).toMatchObject({ status: 'CONFIRMED', paymentStatus: 'PAID', paymentTransactionNo: '11405020' });
     expect(saved?.paymentEvents?.map((event) => event.result)).toEqual(['APPLIED', 'DUPLICATE']);
+    expect((await emailLogs.find({ kind: 'payment-update', to: saved?.customerEmail }).lean()).length).toBe(1);
     expect((await products.findOne({ slug: order.slug }).lean())?.stock).toBe(0);
   });
 
@@ -168,6 +172,7 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
     expect((await worker.runOnce()).expired).toBe(1);
     expect((await worker.runOnce()).expired).toBe(0);
     expect(await orders.findById(order.id).lean()).toMatchObject({ status: 'CANCELLED', paymentStatus: 'EXPIRED', inventoryRestored: true });
+    expect((await emailLogs.find({ kind: 'payment-update', to: (await orders.findById(order.id).lean())?.customerEmail }).lean()).length).toBe(1);
     expect((await products.findOne({ slug: order.slug }).lean())?.stock).toBe(1);
   });
 

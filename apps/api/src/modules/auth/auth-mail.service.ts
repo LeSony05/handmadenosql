@@ -1,5 +1,6 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { loadEnvironment } from '../../config/environment.js';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { EmailService } from '../notifications/email.service.js';
+import { renderEmail } from '../notifications/email-templates.js';
 
 export interface AuthMailMessage {
   to: string;
@@ -11,22 +12,14 @@ export interface AuthMailMessage {
 export class AuthMailService {
   readonly testOutbox: AuthMailMessage[] = [];
 
+  constructor(@Optional() @Inject(EmailService) private readonly email?: EmailService) {}
+
   async send(message: AuthMailMessage): Promise<void> {
-    const { resendApiKey, emailFrom } = loadEnvironment();
-    if (!resendApiKey || !emailFrom) {
-      if (process.env.NODE_ENV === 'production') throw new ServiceUnavailableException('Dịch vụ email chưa được cấu hình');
-      this.testOutbox.push(message);
-      return;
-    }
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
-        'User-Agent': 'may-va-len-api/1.0',
-      },
-      body: JSON.stringify({ from: emailFrom, to: [message.to], subject: message.subject, text: message.text }),
-    });
-    if (!response.ok) throw new ServiceUnavailableException('Không thể gửi email lúc này');
+    if (process.env.NODE_ENV !== 'production') this.testOutbox.push(message);
+    if (!this.email) return;
+    const kind = message.subject.includes('Xác minh') ? 'verify-email' : 'reset-password';
+    const url = message.text.match(/https?:\S+/)?.[0] ?? '';
+    const rendered = renderEmail(kind, { url });
+    await this.email.enqueue(kind, { to: message.to, ...rendered });
   }
 }

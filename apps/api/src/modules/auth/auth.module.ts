@@ -6,6 +6,7 @@ import { User, UserSchema } from './user.schema.js';
 import { AuthMailService } from './auth-mail.service.js';
 import { loadEnvironment } from '../../config/environment.js';
 import { RedisModule } from '../../database/redis/redis.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import {
   MongooseUsersRepository,
   USERS_REPOSITORY,
@@ -13,7 +14,7 @@ import {
 } from './users.repository.js';
 
 @Module({
-  imports: [RedisModule, MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+  imports: [RedisModule, NotificationsModule, MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
   controllers: [AuthController],
   providers: [
     MongooseUsersRepository,

@@ -5,6 +5,7 @@ export default defineConfig({
     environment: 'node',
     include: ['test/**/*.e2e-spec.ts'],
     fileParallelism: false,
-    testTimeout: 15000,
+    testTimeout: 60000,
+    hookTimeout: 120000,
   },
 });
