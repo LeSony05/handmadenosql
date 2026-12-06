@@ -16,6 +16,12 @@ export interface ApiEnvironment {
   enableNosqlLab: boolean;
   adminEmail?: string;
   adminPassword?: string;
+  vnpayEnv: 'sandbox' | 'production';
+  vnpayApiUrl: string;
+  vnpayQueryUrl: string;
+  vnpayTmnCode?: string;
+  vnpayHashSecret?: string;
+  vnpayReturnUrl?: string;
 }
 
 export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnvironment {
@@ -48,5 +54,11 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
     enableNosqlLab: env.ENABLE_NOSQL_LAB === 'true',
     adminEmail: env.ADMIN_EMAIL,
     adminPassword: env.ADMIN_PASSWORD,
+    vnpayEnv: env.VNPAY_ENV === 'production' ? 'production' : 'sandbox',
+    vnpayApiUrl: env.VNPAY_API_URL ?? 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+    vnpayQueryUrl: env.VNPAY_QUERY_URL ?? 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',
+    vnpayTmnCode: env.VNPAY_TMN_CODE,
+    vnpayHashSecret: env.VNPAY_HASH_SECRET,
+    vnpayReturnUrl: env.VNPAY_RETURN_URL,
   };
 }

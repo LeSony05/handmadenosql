@@ -5,6 +5,7 @@ import type {
   CraftingAssignment,
   OrderStatus,
   OrderStatusHistoryEntry,
+  PaymentEvent,
   PaymentMethod,
   PaymentStatus,
   ShippingAddress,
@@ -40,6 +41,21 @@ export class Order {
 
   @Prop({ type: String })
   paymentTransactionNo?: string;
+
+  @Prop({ type: Date, index: true })
+  paymentExpiresAt?: Date;
+
+  @Prop({ type: String })
+  paymentBankCode?: string;
+
+  @Prop({ type: String })
+  paymentPayDate?: string;
+
+  @Prop({ type: String })
+  paymentResponseCode?: string;
+
+  @Prop({ type: [Object], default: [] })
+  paymentEvents?: PaymentEvent[];
 
   @Prop({ type: Object, required: true })
   shippingAddress!: ShippingAddress;
@@ -81,4 +97,5 @@ export class Order {
 export const OrderSchema = SchemaFactory.createForClass(Order);
 OrderSchema.index({ userId: 1, createdAt: -1 });
 OrderSchema.index({ status: 1, createdAt: -1 });
+OrderSchema.index({ paymentMethod: 1, paymentStatus: 1, status: 1, paymentExpiresAt: 1 });
 OrderSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });

@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { createClient, type RedisClientType } from 'redis';
+import { randomUUID } from 'node:crypto';
 import { loadEnvironment } from '../../config/environment.js';
 
 export const REDIS_KV_STORE = Symbol('REDIS_KV_STORE');
@@ -36,6 +37,32 @@ export class RedisKeyValueService implements RedisKeyValueStorePort, OnModuleDes
     string,
     { value: number; expiresAtMs: number }
   >();
+  private readonly fallbackLocks = new Map<string, { token: string; expiresAtMs: number }>();
+
+  async acquireLock(key: string, ttlSeconds: number): Promise<string | null> {
+    const token = randomUUID();
+    const client = await this.getClient();
+    if (client) {
+      try { return await client.set(key, token, { NX: true, EX: ttlSeconds }) === 'OK' ? token : null; }
+      catch { if (process.env.NODE_ENV === 'production') throw new Error('Redis lock unavailable'); }
+    }
+    if (process.env.NODE_ENV === 'production') throw new Error('Redis lock unavailable');
+    const old = this.fallbackLocks.get(key);
+    if (old && old.expiresAtMs > Date.now()) return null;
+    this.fallbackLocks.set(key, { token, expiresAtMs: Date.now() + ttlSeconds * 1000 });
+    return token;
+  }
+
+  async releaseLock(key: string, token: string): Promise<void> {
+    const client = await this.getClient();
+    if (client) {
+      try {
+        await client.eval("if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", { keys: [key], arguments: [token] });
+        return;
+      } catch { if (process.env.NODE_ENV === 'production') throw new Error('Redis lock unavailable'); }
+    }
+    if (this.fallbackLocks.get(key)?.token === token) this.fallbackLocks.delete(key);
+  }
 
   async incrementWindow(key: string, ttlSeconds: number): Promise<{ count: number; retryAfter: number }> {
     const client = await this.getClient();

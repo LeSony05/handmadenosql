@@ -57,6 +57,8 @@ export class OrdersController {
       try {
         code = await this.ordersService.recordVnpayPayment(
           notification.id, notification.amount, notification.transactionNo, notification.successful,
+          { source: 'IPN', responseCode: notification.responseCode, transactionStatus: notification.transactionStatus,
+            bankCode: notification.bankCode, payDate: notification.payDate },
         );
       } catch {
         code = '99';
@@ -67,6 +69,28 @@ export class OrdersController {
       '04': 'Invalid amount', '97': 'Invalid signature', '99': 'Unknown error',
     };
     return { RspCode: code, Message: messages[code] };
+  }
+
+  @Get('vnpay/verify-return')
+  async verifyVnpayReturn(@Query() query: Record<string, unknown>) {
+    return this.ordersService.verifyVnpayReturn(query);
+  }
+
+  @Post(':codeOrId/reconcile-payment')
+  async reconcilePayment(@Param('codeOrId') codeOrId: string, @Ip() ip: string, @Headers('authorization') authorization?: string) {
+    await this.auth.authenticate(authorization, 'admin');
+    return this.ordersService.reconcilePayment(codeOrId, ip);
+  }
+
+  @Post(':codeOrId/retry-payment')
+  async retryPayment(@Param('codeOrId') codeOrId: string, @Ip() ip: string, @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'customer');
+    const order = await this.orderForActor(codeOrId, actor);
+    if (order.paymentMethod !== 'VNPAY_QR' || order.status !== 'PENDING' || order.paymentStatus !== 'PENDING' ||
+      !order.paymentExpiresAt || new Date(order.paymentExpiresAt).getTime() <= Date.now()) {
+      throw new BadRequestException('Đơn không thể thanh toán lại; vui lòng tạo đơn mới');
+    }
+    return { paymentUrl: this.vnpay.checkoutUrl(order, ip) };
   }
 
   @Get(':codeOrId/tracking')

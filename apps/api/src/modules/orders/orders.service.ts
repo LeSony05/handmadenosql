@@ -24,6 +24,7 @@ import {
 } from '../carts/carts.service.js';
 import { VouchersService } from '../vouchers/vouchers.module.js';
 import { ORDERS_REPOSITORY, type OrdersRepositoryPort } from './orders.repository.js';
+import { VnpayService } from './vnpay.service.js';
 
 export const ORDER_SIDE_EFFECTS_PORT = Symbol('ORDER_SIDE_EFFECTS_PORT');
 
@@ -52,6 +53,8 @@ export class OrdersService {
     @Optional()
     @Inject(VouchersService)
     private readonly vouchersService?: VouchersService,
+    @Optional() @Inject(VnpayService)
+    private readonly vnpay?: VnpayService,
   ) {}
 
   async placeOrder(rawInput: unknown, rawIdempotencyKey?: string): Promise<OrderDetail> {
@@ -174,6 +177,8 @@ export class OrdersService {
         status: 'PENDING',
         paymentMethod: input.paymentMethod,
         paymentStatus: 'PENDING',
+        paymentExpiresAt: input.paymentMethod === 'VNPAY_QR' ? new Date(Date.now() + 15 * 60_000).toISOString() : undefined,
+        paymentEvents: [],
         shippingAddress: input.shippingAddress,
         items: snapshotItems,
         subtotalVnd,
@@ -347,12 +352,58 @@ export class OrdersService {
     };
   }
 
-  async recordVnpayPayment(id: string, amount: number, transactionNo: string, successful: boolean) {
+  async recordVnpayPayment(id: string, amount: number, transactionNo: string, successful: boolean,
+    meta: { source?: 'IPN' | 'QUERYDR'; responseCode?: string; transactionStatus?: string; bankCode?: string; payDate?: string } = {}) {
     const order = await this.ordersRepository.findByCodeOrId(id);
     if (!order || order.paymentMethod !== 'VNPAY_QR') return '01';
-    if (amount !== order.totalVnd * 100) return '04';
-    if (order.status !== 'PENDING' || order.paymentStatus !== 'PENDING') return '02';
-    if (!this.ordersRepository.recordVnpayPayment) return '99';
-    return (await this.ordersRepository.recordVnpayPayment(id, transactionNo, successful)) ? '00' : '02';
+    if (this.ordersRepository.applyVnpayResult) return this.ordersRepository.applyVnpayResult(id, amount, {
+      source: meta.source ?? 'IPN', transactionNo, successful, responseCode: meta.responseCode,
+      transactionStatus: meta.transactionStatus, bankCode: meta.bankCode, payDate: meta.payDate,
+    });
+    return '99';
+  }
+
+  async verifyVnpayReturn(query: Record<string, unknown>) {
+    const notification = this.vnpay?.verifyNotification(query);
+    if (!notification) return { verified: false, successful: false, orderCode: null, status: null, paymentStatus: null };
+    const order = await this.ordersRepository.findByCodeOrId(notification.id);
+    if (!order || order.totalVnd * 100 !== notification.amount) return { verified: false, successful: false, orderCode: null, status: null, paymentStatus: null };
+    return { verified: true, successful: notification.successful, orderCode: order.orderCode,
+      status: order.status, paymentStatus: order.paymentStatus ?? 'PENDING' };
+  }
+
+  async reconcilePayment(codeOrId: string, ipAddress = '127.0.0.1') {
+    const order = await this.getOrder(codeOrId);
+    if (order.paymentMethod !== 'VNPAY_QR') throw new BadRequestException('Đơn hàng không dùng VNPAY');
+    if (order.paymentStatus !== 'PENDING' || order.status !== 'PENDING') return { orderCode: order.orderCode, status: order.paymentStatus ?? 'PENDING', source: 'QUERYDR' };
+    if (!this.vnpay) throw new BadRequestException('VNPAY chưa được cấu hình');
+    const result = await this.vnpay.queryTransaction(order, ipAddress);
+    if (result.state === 'PAID' || result.state === 'FAILED') {
+      await this.recordVnpayPayment(order.id, result.amount, result.transactionNo, result.state === 'PAID', {
+        source: 'QUERYDR', responseCode: result.responseCode, transactionStatus: result.transactionStatus,
+        bankCode: result.bankCode, payDate: result.payDate,
+      });
+    } else if (result.state === 'NOT_FOUND' && order.paymentExpiresAt && new Date(order.paymentExpiresAt).getTime() + 2 * 60_000 < Date.now()) {
+      await this.ordersRepository.expireVnpayOnce?.(order.id);
+    } else if (result.state === 'UNKNOWN') {
+      throw new BadRequestException('VNPAY chưa trả kết quả đối soát tin cậy');
+    }
+    const updated = await this.getOrder(order.id);
+    return { orderCode: updated.orderCode, status: updated.paymentStatus ?? 'PENDING', source: updated.paymentStatus === 'EXPIRED' ? 'EXPIRY' : 'QUERYDR' };
+  }
+
+  async expireUnpaidVnpay(): Promise<{ scanned: number; expired: number }> {
+    if (!this.ordersRepository.findExpiredVnpay || !this.vnpay?.isAvailable()) return { scanned: 0, expired: 0 };
+    const orders = await this.ordersRepository.findExpiredVnpay(new Date(), 5);
+    let expired = 0;
+    for (const order of orders) {
+      try {
+        const result = await this.reconcilePayment(order.id);
+        if (result.status === 'EXPIRED') expired++;
+      } catch (error) {
+        this.logger.warn(`Đối soát đơn VNPAY ${order.orderCode} chưa chắc chắn: ${(error as Error).message}`);
+      }
+    }
+    return { scanned: orders.length, expired };
   }
 }

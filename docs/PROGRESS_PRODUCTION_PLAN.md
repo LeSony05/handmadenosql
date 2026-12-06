@@ -64,13 +64,31 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/commerce.ts`, `packages/shared-types/test/commerce-contract.test.ts`, `.env.example`, `apps/api/src/config/environment.ts`, `apps/api/src/main.ts`, `apps/api/src/app.module.ts`, `apps/api/src/database/redis/redis-kv.service.ts`, `apps/api/src/modules/auth/{auth-mail.service.ts,rate-limit-key.ts,auth.controller.ts,auth.module.ts,auth.service.ts,auth.service.spec.ts,user.schema.ts,users.repository.ts}`, controller/module `activity-logs`, controller `carts/categories/nosql-lab/orders/products/reviews/vouchers`, `apps/api/test/{auth-security.e2e-spec.ts,commerce.e2e-spec.ts}`, `scripts/run-api-e2e.mjs`, `apps/web/src/app/(shop)/account/{page.tsx,verify-email/page.tsx,reset-password/page.tsx}`, `apps/web/src/app/(shop)/orders/track/page.tsx`, `apps/web/src/features/{commerce,studio,catalog}`, `apps/admin/src/features/{admin-session.ts,admin-session.test.ts,products/products-admin-api.ts}`, `apps/admin/src/app/{page.tsx,orders/page.tsx,products/page.tsx,customers/page.tsx,marketing/page.tsx,nosql-lab/page.tsx}` và file tiến độ này.
 
-## Phase 3–9
+## Phase 3 — VNPAY, hết hạn và đối soát
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract chung có `paymentExpiresAt`, thông tin ngân hàng, mã phản hồi và audit `paymentEvents`; trạng thái `EXPIRED` và kết quả đối soát.
+- API cấu hình Sandbox/Production qua env, buộc HTTPS khi production; xác thực HMAC-SHA512 cho IPN/Return và `querydr`; IPN là nguồn cập nhật trạng thái, trả đúng mã `00/01/02/04/97/99`; xử lý lặp atomically; thất bại hủy đơn và hoàn kho/voucher trong transaction.
+- Worker 60 giây dùng Redis distributed lock, quét theo batch; trước khi hủy gọi `querydr` và chỉ đánh dấu `EXPIRED` sau khi VNPAY xác nhận không thấy giao dịch và qua khoảng đệm 2 phút. Admin có API/UI đối soát; Web có trang Return URL xác thực chữ ký, poll trạng thái thật và nút trả tiền lại khi đơn còn hiệu lực.
+- Test đơn vị cho URL ký, IPN, querydr ký request/verify response và HTTPS production. E2E trên `handmade_test` cho 6 mã IPN, return không thay đổi DB, rollback kho/voucher một lần, RBAC admin, đối soát và job hết hạn/near-paid.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 61/61 test pass (shared 9, API 37, web 7, admin 8).
+- `npm run test:e2e -w @handmade/api`: 6/6 suites, 27/27 test pass.
+- `npm run build`: 4/4 workspace pass.
+- `git diff --check`: pass.
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` — chưa có VNPAY Sandbox TMN code/hash secret, URL HTTPS staging và IPN công khai; `querydr` trong test dùng mock có chữ ký, chưa xác thực với cổng VNPAY thật.
+
+**Files đã làm:** `packages/shared-types/src/commerce.ts`, `.env.example`, `apps/api/src/config/environment.ts`, `apps/api/src/database/redis/redis-kv.service.ts`, `apps/api/src/modules/orders/{order.schema.ts,orders.controller.ts,orders.module.ts,orders.repository.ts,orders.service.ts,vnpay.service.ts,vnpay.service.spec.ts,vnpay-expiry.worker.ts}`, `apps/api/test/vnpay.e2e-spec.ts`, `apps/web/src/app/(shop)/orders/vnpay-return/page.tsx`, `apps/admin/src/app/orders/page.tsx`, `apps/admin/src/features/orders/admin-orders-manager.tsx` và file tiến độ này.
+
+## Phase 4–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
 | 1 — Đơn hàng, kho, voucher | CODE_AND_AUTO_TESTS_PASSED | Không yêu cầu dịch vụ ngoài | `feat(phase-1)` — xem `git log --oneline` |
 | 2 — Tài khoản, bảo mật | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-2)` — xem `git log --oneline` |
-| 3 — VNPAY | PENDING | PENDING_EXTERNAL_ENV | — |
+| 3 — VNPAY | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-3)` — xem `git log --oneline` |
 | 4 — Giao hàng, COD | PENDING | PENDING | — |
 | 5 — Email | PENDING | PENDING_EXTERNAL_ENV | — |
 | 6 — Checkout, đổi trả | PENDING | PENDING | — |

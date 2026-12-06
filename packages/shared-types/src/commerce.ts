@@ -192,8 +192,28 @@ export type VoucherDto = z.infer<typeof VoucherSchema>;
 
 export const PaymentMethodSchema = z.enum(['COD', 'VNPAY_QR']);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
-export const PaymentStatusSchema = z.enum(['PENDING', 'PAID', 'FAILED']);
+export const PaymentStatusSchema = z.enum(['PENDING', 'PAID', 'FAILED', 'EXPIRED']);
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
+
+export const PaymentEventSchema = z.object({
+  source: z.enum(['IPN', 'QUERYDR', 'EXPIRY']),
+  receivedAt: z.string().datetime(),
+  responseCode: z.string().max(10).optional(),
+  transactionStatus: z.string().max(10).optional(),
+  transactionNo: z.string().max(30).optional(),
+  bankCode: z.string().max(30).optional(),
+  payDate: z.string().max(20).optional(),
+  amount: z.number().int().nonnegative().optional(),
+  result: z.enum(['APPLIED', 'DUPLICATE', 'INVALID_AMOUNT', 'NOT_FOUND', 'PENDING', 'ERROR']),
+});
+export type PaymentEvent = z.infer<typeof PaymentEventSchema>;
+
+export const PaymentReconciliationResultSchema = z.object({
+  orderCode: z.string(),
+  status: z.enum(['PAID', 'FAILED', 'PENDING', 'EXPIRED']),
+  source: z.enum(['QUERYDR', 'EXPIRY']),
+});
+export type PaymentReconciliationResult = z.infer<typeof PaymentReconciliationResultSchema>;
 
 export const OrderStatusHistoryEntrySchema = z.object({
   status: OrderStatusSchema,
@@ -262,6 +282,12 @@ export const OrderDetailSchema = z.object({
   status: OrderStatusSchema,
   paymentMethod: PaymentMethodSchema,
   paymentStatus: PaymentStatusSchema.optional(),
+  paymentExpiresAt: z.string().datetime().optional(),
+  paymentBankCode: z.string().optional(),
+  paymentPayDate: z.string().optional(),
+  paymentResponseCode: z.string().optional(),
+  paymentTransactionNo: z.string().optional(),
+  paymentEvents: z.array(PaymentEventSchema).optional(),
   paymentUrl: z.string().url().optional(),
   shippingAddress: ShippingAddressSchema,
   items: z.array(CartItemSnapshotSchema),

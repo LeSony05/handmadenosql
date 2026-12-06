@@ -23,6 +23,7 @@ export interface AdminOrdersManagerProps {
   ) => Promise<void> | void;
   onReplyReview?: (reviewId: string, replyText: string) => Promise<void> | void;
   onSyncRatings?: () => Promise<void> | void;
+  onReconcilePayment?: (orderCode: string) => Promise<void> | void;
 }
 
 const KANBAN_COLUMNS: Array<{
@@ -49,6 +50,7 @@ export function AdminOrdersManager({
   onUpdateOrderStatus,
   onReplyReview,
   onSyncRatings,
+  onReconcilePayment,
 }: AdminOrdersManagerProps) {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
@@ -308,6 +310,9 @@ export function AdminOrdersManager({
                     <div className="table-actions">
                       {order.status === 'PENDING' ? (
                         <>
+                          {order.paymentMethod === 'VNPAY_QR' && order.paymentStatus === 'PENDING' && onReconcilePayment ? <button
+                            type="button" className="mini-btn" onClick={() => { void onReconcilePayment(order.orderCode); }}
+                          >Đối soát VNPAY</button> : null}
                           {order.paymentMethod === 'COD' && <button
                             type="button"
                             className="mini-btn"

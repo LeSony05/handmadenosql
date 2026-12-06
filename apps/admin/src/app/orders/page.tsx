@@ -144,6 +144,16 @@ export default function AdminOrdersPage() {
     }
   }
 
+  async function handleReconcilePayment(orderCode: string) {
+    try {
+      const response = await adminFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/reconcile-payment`, { method: 'POST', headers });
+      const result = await response.json() as { status?: string; message?: string };
+      if (!response.ok) throw new Error(result.message ?? 'Không thể đối soát VNPAY');
+      setFeedback(`Đã đối soát đơn ${orderCode}: ${result.status ?? 'PENDING'}`);
+      await refreshAll();
+    } catch (error) { setFeedback((error as Error).message); }
+  }
+
   async function handleReplyReview(reviewId: string, replyText: string) {
     try {
       const res = await adminFetch(
@@ -207,6 +217,7 @@ export default function AdminOrdersPage() {
         onUpdateOrderStatus={handleUpdateOrderStatus}
         onReplyReview={handleReplyReview}
         onSyncRatings={handleSyncRatings}
+        onReconcilePayment={handleReconcilePayment}
         />
       </>}
       {session?.user.role === 'artisan' && (

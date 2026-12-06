@@ -8,6 +8,7 @@ import type {
   OrderDetail,
   OrderStatus,
   OrderStatusHistoryEntry,
+  PaymentEvent,
   ProductType,
   ProductVariant,
   VisualTheme,
@@ -56,7 +57,9 @@ export interface OrdersRepositoryPort {
     meta?: UpdateOrderStatusMeta,
   ): Promise<OrderDetail | null>;
   getAnalytics?(year?: number, quarter?: number): Promise<OrderAnalyticsResponse>;
-  recordVnpayPayment?(id: string, transactionNo: string, successful: boolean): Promise<boolean>;
+  applyVnpayResult?(id: string, amount: number, event: Omit<PaymentEvent, 'receivedAt' | 'result'> & { successful: boolean }): Promise<'00' | '01' | '02' | '04'>;
+  findExpiredVnpay?(now: Date, limit: number): Promise<OrderDetail[]>;
+  expireVnpayOnce?(id: string): Promise<OrderDetail | null>;
   findByArtisan?(id: string): Promise<OrderDetail[]>;
   updateCraftingProgress?(id: string, progress: CraftingProgress, actor: string): Promise<OrderDetail>;
   claimVoucher?(userId: string, voucherCode: string, orderCode: string, session?: ClientSession): Promise<boolean>;
@@ -75,6 +78,12 @@ function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
     paymentMethod: doc.paymentMethod === 'VNPAY_QR' ? 'VNPAY_QR' : 'COD',
     paymentStatus: doc.paymentStatus ?? (doc.status === 'COMPLETED' && doc.paymentMethod !== 'VNPAY_QR'
       ? 'PAID' : undefined),
+    paymentExpiresAt: doc.paymentExpiresAt ? new Date(doc.paymentExpiresAt).toISOString() : undefined,
+    paymentBankCode: doc.paymentBankCode,
+    paymentPayDate: doc.paymentPayDate,
+    paymentResponseCode: doc.paymentResponseCode,
+    paymentTransactionNo: doc.paymentTransactionNo,
+    paymentEvents: doc.paymentEvents ?? [],
     shippingAddress: doc.shippingAddress,
     items: doc.items,
     subtotalVnd: Math.trunc(doc.subtotalVnd),
@@ -270,23 +279,81 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     return docs.map((doc) => toOrderDetail(doc as Order & { _id: unknown }));
   }
 
-  async recordVnpayPayment(id: string, transactionNo: string, successful: boolean): Promise<boolean> {
-    const result = await this.orderModel.updateOne(
-      { _id: id, paymentMethod: 'VNPAY_QR', paymentStatus: 'PENDING', status: 'PENDING' },
-      {
-        $set: {
-          paymentStatus: successful ? 'PAID' : 'FAILED',
-          ...(successful ? { status: 'CONFIRMED', paymentTransactionNo: transactionNo } : {}),
-        },
-        $push: { statusHistory: {
-          status: successful ? 'CONFIRMED' : 'PENDING',
-          timestamp: new Date().toISOString(),
-          actor: 'vnpay',
-          note: successful ? 'VNPAY xác nhận thanh toán' : 'VNPAY báo giao dịch không thành công',
+  private async restoreVnpayOrder(order: Order & { _id: unknown }, session?: ClientSession): Promise<void> {
+    for (const item of order.items) {
+      await this.restoreStockAtomically(item.productSlug, item.quantity, item.variantSku, session);
+    }
+    if (order.voucherCode) {
+      if (/^ML10[\da-f]{24}$/i.test(order.voucherCode)) {
+        await this.releaseVoucher(order.voucherCode, order.orderCode, session);
+      } else {
+        await this.vouchersService.release(order.voucherCode, order.orderCode, session);
+      }
+    }
+  }
+
+  async applyVnpayResult(id: string, amount: number, event: Omit<PaymentEvent, 'receivedAt' | 'result'> & { successful: boolean }): Promise<'00' | '01' | '02' | '04'> {
+    return this.withTransaction(async (session) => {
+      const existing = await this.orderModel.findById(id).session(session ?? null).lean().exec();
+      if (!existing || existing.paymentMethod !== 'VNPAY_QR') return '01';
+      const receivedAt = new Date().toISOString();
+      const eventBase = { ...event, successful: undefined, receivedAt, amount };
+      if (amount !== existing.totalVnd * 100) {
+        await this.orderModel.updateOne({ _id: id }, { $push: { paymentEvents: { ...eventBase, result: 'INVALID_AMOUNT' } } }, { session });
+        return '04';
+      }
+      if (existing.status !== 'PENDING' || existing.paymentStatus !== 'PENDING') {
+        await this.orderModel.updateOne({ _id: id }, { $push: { paymentEvents: { ...eventBase, result: 'DUPLICATE' } } }, { session });
+        return '02';
+      }
+      const nextStatus = event.successful ? 'CONFIRMED' : 'CANCELLED';
+      const updated = await this.orderModel.findOneAndUpdate(
+        { _id: id, status: 'PENDING', paymentStatus: 'PENDING', inventoryRestored: { $ne: true } },
+        { $set: {
+          status: nextStatus,
+          paymentStatus: event.successful ? 'PAID' : 'FAILED',
+          paymentTransactionNo: event.transactionNo,
+          paymentBankCode: event.bankCode,
+          paymentPayDate: event.payDate,
+          paymentResponseCode: event.responseCode,
+          ...(!event.successful ? { inventoryRestored: true } : {}),
+        }, $push: {
+          paymentEvents: { ...eventBase, result: 'APPLIED' },
+          statusHistory: { status: nextStatus, timestamp: receivedAt, actor: 'vnpay',
+            note: event.successful ? 'VNPAY xác nhận thanh toán' : 'VNPAY báo thanh toán thất bại; hoàn kho và voucher' },
         } },
-      },
-    ).exec();
-    return result.modifiedCount === 1;
+        { new: true, session },
+      ).lean().exec();
+      if (!updated) return '02';
+      if (!event.successful) await this.restoreVnpayOrder(updated as Order & { _id: unknown }, session);
+      return '00';
+    });
+  }
+
+  async findExpiredVnpay(now: Date, limit: number): Promise<OrderDetail[]> {
+    const docs = await this.orderModel.find({ paymentMethod: 'VNPAY_QR', paymentStatus: 'PENDING', status: 'PENDING', paymentExpiresAt: { $lt: now } })
+      .sort({ paymentExpiresAt: 1 }).limit(limit).lean().exec();
+    return docs.map((doc) => toOrderDetail(doc as Order & { _id: unknown }));
+  }
+
+  async expireVnpayOnce(id: string): Promise<OrderDetail | null> {
+    return this.withTransaction(async (session) => {
+      const existing = await this.orderModel.findOne({ _id: id, paymentMethod: 'VNPAY_QR', paymentStatus: 'PENDING', status: 'PENDING', paymentExpiresAt: { $lt: new Date() }, inventoryRestored: { $ne: true } })
+        .session(session ?? null).lean().exec();
+      if (!existing) return null;
+      const now = new Date().toISOString();
+      const updated = await this.orderModel.findOneAndUpdate(
+        { _id: id, paymentStatus: 'PENDING', status: 'PENDING', inventoryRestored: { $ne: true } },
+        { $set: { paymentStatus: 'EXPIRED', status: 'CANCELLED', inventoryRestored: true },
+          $push: {
+            paymentEvents: { source: 'EXPIRY', receivedAt: now, result: 'APPLIED' },
+            statusHistory: { status: 'CANCELLED', timestamp: now, actor: 'system', note: 'Đơn VNPAY hết hạn; hoàn kho và voucher' },
+          } }, { new: true, session },
+      ).lean().exec();
+      if (!updated) return null;
+      await this.restoreVnpayOrder(updated as Order & { _id: unknown }, session);
+      return toOrderDetail(updated as Order & { _id: unknown });
+    });
   }
 
   async findByArtisan(id: string): Promise<OrderDetail[]> {
