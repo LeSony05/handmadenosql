@@ -115,7 +115,23 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/commerce.ts`, `.env.example`, `apps/api/package.json`, `package-lock.json`, `apps/api/src/config/environment.ts`, `apps/api/src/modules/notifications/{notifications.module.ts,email.service.ts,email-templates.ts,email-log.schema.ts,email-templates.spec.ts}`, `apps/api/src/modules/auth/{auth-mail.service.ts,auth.module.ts}`, `apps/api/src/modules/orders/{orders.module.ts,orders.service.ts}`, `apps/api/test/{notifications.e2e-spec.ts,vnpay.e2e-spec.ts}`, `apps/api/vitest.e2e.config.ts`, `apps/web/vitest.config.mts`, `apps/admin/vitest.config.mts` và file tiến độ này.
 
-## Phase 6–9
+## Phase 6 — Checkout rõ ràng, hủy/đổi trả/hoàn tiền
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract chung thêm `OrderPreview` và schema yêu cầu sau bán, trạng thái, lý do, ảnh HTTPS và audit trail.
+- API `POST /orders/preview` bắt xác thực khách hàng, đọc giá/tồn kho từ MongoDB, kiểm voucher và phí ship để trả tổng tiền cuối cùng. Web hiển thị SKU, lô nhuộm, cá nhân hóa, địa chỉ, voucher, phí ship, ngày giao và tổng tiền trước nút đặt hàng; nút chờ báo giá mới nhất.
+- ReturnsModule cho khách gửi yêu cầu hủy/đổi trả/hoàn tiền; kiểm chủ đơn, trạng thái, cửa sổ 7 ngày, số lượng item, lý do hàng cá nhân hóa, chống yêu cầu đang mở trùng. Hủy COD/đơn VNPAY đã thanh toán trước chế tác trong transaction và ghi `PENDING_REFUND` khi cần. Admin duyệt/từ chối có lý do, xác nhận nhận hàng và chọn nhập kho atomically, xác nhận hoàn tiền với mã tham chiếu/số tiền; lưu `auditTrail` và gửi email cập nhật. Web có form; Admin có trang `/returns`.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 70/70 test pass (shared 9, API 44, web 9, admin 8).
+- `npm run test:e2e -w @handmade/api`: 9/9 suites, 36/36 test pass trên `handmade_test`, gồm báo giá/7 ngày/trùng yêu cầu/quyền chủ đơn/hoàn kho/VNPAY đã trả/cá nhân hóa.
+- `npm run build`: 4/4 workspace pass.
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` cho giao dịch hoàn tiền VNPAY thật và email thông báo thật; API hiện ghi nhận hoàn tiền thủ công có mã tham chiếu do admin nhập, cần đối chiếu giao dịch thực tế trên staging.
+
+**Files đã làm:** `packages/shared-types/src/commerce.ts`, `apps/api/src/app.module.ts`, `apps/api/src/modules/orders/{orders.controller.ts,orders.repository.ts,orders.service.ts}`, `apps/api/src/modules/returns/{return-request.schema.ts,returns.controller.ts,returns.module.ts,returns.service.ts}`, `apps/api/test/returns.e2e-spec.ts`, `apps/web/src/features/commerce/{customer-commerce-hub.tsx,checkout-review.test.tsx}`, `apps/admin/src/app/{layout.tsx,returns/page.tsx}` và file tiến độ này.
+
+## Phase 7–9
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
@@ -124,7 +140,7 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 | 3 — VNPAY | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-3)` — xem `git log --oneline` |
 | 4 — Giao hàng, COD | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-4)` — xem `git log --oneline` |
 | 5 — Email | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-5)` — xem `git log --oneline` |
-| 6 — Checkout, đổi trả | PENDING | PENDING | — |
+| 6 — Checkout, đổi trả | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-6)` — xem `git log --oneline` |
 | 7 — Kho, ảnh, CSKH | PENDING | PENDING_EXTERNAL_ENV | — |
 | 8 — GHN | PENDING | PENDING_EXTERNAL_ENV | — |
 | 9 — Vận hành | PENDING | PENDING_EXTERNAL_ENV | — |

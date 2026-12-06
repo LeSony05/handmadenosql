@@ -55,7 +55,7 @@ export interface OrdersRepositoryPort {
   findByIdempotency?(userId: string, key: string): Promise<OrderDetail | null>;
   withTransaction?<T>(work: (session?: ClientSession) => Promise<T>): Promise<T>;
   findAll(userId?: string): Promise<OrderDetail[]>;
-  markCancelledAndRestoreOnce(codeOrId: string, meta?: UpdateOrderStatusMeta): Promise<OrderDetail | null>;
+  markCancelledAndRestoreOnce(codeOrId: string, meta?: UpdateOrderStatusMeta, session?: ClientSession): Promise<OrderDetail | null>;
   updateStatus(
     codeOrId: string,
     status: OrderStatus,
@@ -70,6 +70,9 @@ export interface OrdersRepositoryPort {
   updateCraftingProgress?(id: string, progress: CraftingProgress, actor: string): Promise<OrderDetail>;
   claimVoucher?(userId: string, voucherCode: string, orderCode: string, session?: ClientSession): Promise<boolean>;
   releaseVoucher?(voucherCode: string, orderCode: string, session?: ClientSession): Promise<void>;
+  hasReviewVoucher?(userId: string, voucherCode: string): Promise<boolean>;
+  cancelPaidForRefund?(id: string, session?: ClientSession): Promise<OrderDetail>;
+  restockReturnedOnce?(id: string, items: Array<{ productSlug: string; quantity: number }>, session?: ClientSession): Promise<OrderDetail>;
 }
 
 function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
@@ -273,6 +276,51 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
     ).exec();
   }
 
+  async hasReviewVoucher(userId: string, voucherCode: string): Promise<boolean> {
+    return Boolean(await this.reviewModel.exists({ _id: voucherCode.slice(4), userId,
+      voucherOrderCode: { $exists: false } }));
+  }
+
+  async cancelPaidForRefund(id: string, outerSession?: ClientSession): Promise<OrderDetail> {
+    const execute = async (session?: ClientSession) => {
+      const existing = await this.orderModel.findOne({ _id: id, paymentMethod: 'VNPAY_QR', paymentStatus: 'PAID',
+        status: { $in: ['PENDING', 'CONFIRMED'] }, inventoryRestored: { $ne: true } }).session(session ?? null).lean().exec();
+      if (!existing) throw new ConflictException('Đơn không đủ điều kiện hủy và hoàn tiền');
+      const updated = await this.orderModel.findOneAndUpdate({ _id: id, status: existing.status, inventoryRestored: { $ne: true } },
+        { $set: { status: 'CANCELLED', inventoryRestored: true }, $push: { statusHistory: {
+          status: 'CANCELLED', timestamp: new Date().toISOString(), actor: 'customer',
+          note: 'Khách yêu cầu hủy đơn đã thanh toán; chờ hoàn tiền',
+        } } }, { new: true, session }).lean().exec();
+      if (!updated) throw new ConflictException('Đơn đã được cập nhật');
+      await this.restoreVnpayOrder(updated as Order & { _id: unknown }, session);
+      return toOrderDetail(updated as Order & { _id: unknown });
+    };
+    return outerSession ? execute(outerSession) : this.withTransaction(execute);
+  }
+
+  async restockReturnedOnce(id: string, items: Array<{ productSlug: string; quantity: number }>, outerSession?: ClientSession): Promise<OrderDetail> {
+    const execute = async (session?: ClientSession) => {
+      const existing = await this.orderModel.findOne({ _id: id, status: { $in: ['DELIVERED', 'COMPLETED'] },
+        inventoryRestored: { $ne: true } }).session(session ?? null).lean().exec();
+      if (!existing) throw new ConflictException('Đơn đã nhập kho hoặc không thể nhập kho');
+      if (existing.items.some((item) => item.customOptions && Object.values(item.customOptions).some(Boolean))) {
+        throw new ConflictException('Hàng cá nhân hóa không thể nhập lại kho bán mới');
+      }
+      const updated = await this.orderModel.findOneAndUpdate({ _id: id, inventoryRestored: { $ne: true } },
+        { $set: { inventoryRestored: true }, $push: { statusHistory: {
+          status: existing.status, timestamp: new Date().toISOString(), actor: 'admin', note: 'Đã nhận hàng hoàn và nhập lại kho',
+        } } }, { new: true, session }).lean().exec();
+      if (!updated) throw new ConflictException('Đơn đã được cập nhật');
+      for (const line of items) {
+        const item = updated.items.find((candidate) => candidate.productSlug === line.productSlug);
+        if (!item || line.quantity > item.quantity) throw new ConflictException('Số lượng hoàn không hợp lệ');
+        await this.restoreStockAtomically(item.productSlug, line.quantity, item.variantSku, session);
+      }
+      return toOrderDetail(updated as Order & { _id: unknown });
+    };
+    return outerSession ? execute(outerSession) : this.withTransaction(execute);
+  }
+
   private buildFilter(codeOrId: string): FilterQuery<OrderDocument> {
     return isValidObjectId(codeOrId)
       ? { $or: [{ _id: codeOrId }, { orderCode: codeOrId }] }
@@ -397,8 +445,9 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
   async markCancelledAndRestoreOnce(
     codeOrId: string,
     meta?: UpdateOrderStatusMeta,
+    outerSession?: ClientSession,
   ): Promise<OrderDetail | null> {
-    return this.withTransaction(async (session) => {
+    const execute = async (session?: ClientSession) => {
       const existing = await this.orderModel.findOne(this.buildFilter(codeOrId)).session(session ?? null).lean().exec();
       if (!existing) return null;
       if (!allowedTransitions[existing.status].includes('CANCELLED') ||
@@ -432,7 +481,8 @@ export class MongooseOrdersRepository implements OrdersRepositoryPort {
         }
       }
       return toOrderDetail(updated as Order & { _id: unknown });
-    });
+    };
+    return outerSession ? execute(outerSession) : this.withTransaction(execute);
   }
 
   async updateStatus(

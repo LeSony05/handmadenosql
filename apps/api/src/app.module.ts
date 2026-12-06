@@ -13,6 +13,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { NosqlLabModule } from './modules/nosql-lab/nosql-lab.module.js';
 import { VouchersModule } from './modules/vouchers/vouchers.module.js';
 import { ShippingModule } from './modules/shipping/shipping.module.js';
+import { ReturnsModule } from './modules/returns/returns.module.js';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ShippingModule } from './modules/shipping/shipping.module.js';
     NosqlLabModule,
     VouchersModule,
     ShippingModule,
+    ReturnsModule,
   ],
 })
 export class AppModule {}

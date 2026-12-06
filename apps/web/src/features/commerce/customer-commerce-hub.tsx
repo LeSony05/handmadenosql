@@ -10,6 +10,7 @@ import {
   type CartSnapshot,
   type CartItemSnapshot,
   type OrderDetail,
+  type OrderPreview,
   type RecommendationResponse,
   type SavedAddress,
   type ShippingQuote,
@@ -33,6 +34,26 @@ function readReviewPhoto(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Không thể đọc ảnh đã chọn.'));
     reader.readAsDataURL(file);
   });
+}
+
+export function CheckoutReview({ preview, address }: { preview: OrderPreview; address: string }) {
+  return <section aria-label="Rà soát đơn hàng" className="surface" style={{ padding: '16px' }}>
+    <h3>Rà soát đơn hàng trước khi đặt</h3>
+    <p>Giao tới: {address}</p>
+    <ul>{preview.items.map((item) => <li key={`${item.productSlug}-${item.variantSku}`}>
+      {item.productName} × {item.quantity} · SKU {item.variantSku}{item.dyeLot && ` · Lô nhuộm ${item.dyeLot}`}
+      {item.customOptions && ` · Cá nhân hóa: ${Object.values(item.customOptions).filter(Boolean).join(', ')}`}
+      {' · '}{formatVnd(item.lineTotalVnd)}
+    </li>)}</ul>
+    {preview.items.some((item) => item.customOptions && Object.values(item.customOptions).some(Boolean)) &&
+      <p>Hàng cá nhân hóa cần thanh toán VNPAY và không thể hủy khi thợ đã bắt đầu làm.</p>}
+    {preview.items.some((item) => item.quantity > 1 && item.dyeLot) &&
+      <p>Với nhiều cuộn len cùng màu, vui lòng kiểm tra lô nhuộm trước khi đặt.</p>}
+    <p>Tạm tính: {formatVnd(preview.subtotalVnd)}</p>
+    <p>Voucher {preview.voucherCode ?? 'không có'}: -{formatVnd(preview.discountVnd)}</p>
+    <p>Giao hàng {preview.shipping.serviceName} · dự kiến {preview.shipping.estimatedDeliveryDate}: {formatVnd(preview.shippingFeeVnd)}</p>
+    <p><strong>Tổng thanh toán cuối cùng: {formatVnd(preview.totalVnd)}</strong></p>
+  </section>;
 }
 
 export interface CustomerCommerceHubProps {
@@ -139,6 +160,13 @@ export function CustomerCommerceHub({
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'VNPAY_QR'>('COD');
   const [carrierCode, setCarrierCode] = useState<'STANDARD' | 'EXPRESS'>('STANDARD');
   const [shippingQuotes, setShippingQuotes] = useState<ShippingQuote[]>([]);
+  const [preview, setPreview] = useState<OrderPreview | null>(null);
+  const [previewError, setPreviewError] = useState('');
+  const [returnOrderCode, setReturnOrderCode] = useState<string | null>(null);
+  const [returnKind, setReturnKind] = useState<'CANCEL_REQUEST' | 'RETURN_EXCHANGE' | 'REFUND_ONLY'>('RETURN_EXCHANGE');
+  const [returnReason, setReturnReason] = useState<'SHOP_ERROR' | 'DAMAGED_IN_TRANSIT' | 'WRONG_ITEM' | 'OTHER'>('SHOP_ERROR');
+  const [returnDetail, setReturnDetail] = useState('');
+  const [returnPhotos, setReturnPhotos] = useState('');
   const [vnpayAvailable, setVnpayAvailable] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [reviewOrderCode, setReviewOrderCode] = useState<string | null>(null);
@@ -174,6 +202,33 @@ export function CustomerCommerceHub({
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [city, district, cart.items, cart.subtotalVnd, onPlaceOrder]);
+
+  useEffect(() => {
+    if (onPlaceOrder || !session || !city.trim() || !district.trim() || !ward.trim() || !cart.items.length) {
+      setPreview(null); return;
+    }
+    const controller = new AbortController();
+    setPreview(null);
+    setPreviewError('');
+    const timer = setTimeout(async () => {
+      try {
+        const response = await memberFetch(`${DEFAULT_API_BASE}/orders/preview`, {
+          method: 'POST', signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}` },
+          body: JSON.stringify({ paymentMethod, carrierCode, voucherCode: voucherCode || undefined,
+            shippingAddress: { recipientName, phone, street, district, ward, city },
+            items: cart.items.map(({ productSlug, variantSku, quantity, customOptions }) =>
+              ({ productSlug, variantSku, quantity, customOptions })) }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message ?? 'Không lấy được báo giá cuối cùng');
+        setPreview(result as OrderPreview);
+      } catch (error) {
+        if (!controller.signal.aborted) setPreviewError((error as Error).message);
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [session, cart.items, city, district, ward, street, recipientName, phone, paymentMethod, carrierCode, voucherCode, onPlaceOrder]);
 
   async function changeQuantity(item: CartItemSnapshot, quantity: number) {
     if (changingCart || !guestSessionId) return;
@@ -394,6 +449,7 @@ export function CustomerCommerceHub({
     try {
       if (!session) throw new Error('Vui lòng đăng nhập trước khi đặt hàng.');
       if (!cart.items.length) throw new Error('Giỏ hàng đang trống.');
+      if (!preview) throw new Error('Vui lòng chờ báo giá cuối cùng trước khi đặt hàng.');
       if (hasCustomization && paymentMethod === 'COD') throw new Error('Đơn cá nhân hóa cần thanh toán trước qua VNPAY.');
       if (hasCustomization && !vnpayAvailable) throw new Error('VNPAY chưa sẵn sàng cho đơn cá nhân hóa.');
       const payload = CreateOrderInputSchema.safeParse({
@@ -439,6 +495,22 @@ export function CustomerCommerceHub({
     } finally {
       setPlacingOrder(false);
     }
+  }
+
+  async function submitReturnRequest(event: React.FormEvent) {
+    event.preventDefault();
+    if (!session || !returnOrderCode) return;
+    try {
+      const response = await memberFetch(`${DEFAULT_API_BASE}/returns`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.accessToken}` },
+        body: JSON.stringify({ orderCode: returnOrderCode, kind: returnKind, reason: returnReason,
+          detail: returnDetail, photoUrls: returnPhotos.split(/\s+/).filter(Boolean) }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message ?? 'Không thể gửi yêu cầu');
+      setStatusMessage(`Đã gửi yêu cầu ${returnKind} cho đơn ${returnOrderCode}`);
+      setReturnOrderCode(null); setReturnDetail(''); setReturnPhotos('');
+    } catch (error) { setStatusMessage((error as Error).message); }
   }
 
   async function handleCancelOrder(orderCode: string) {
@@ -728,9 +800,11 @@ export function CustomerCommerceHub({
               </select>
             </label>}
             <p className="muted" style={{ margin: 0 }}>
-              Tạm tính trước mã: {formatVnd(cart.subtotalVnd + (shippingQuotes.find((quote) => quote.carrierCode === carrierCode)?.feeVnd ?? cart.shippingFeeVnd))}. Giảm giá được xác nhận khi đặt hàng.
+              Báo giá từ API sẽ xác nhận giá và tồn kho mới nhất trước khi đặt.
             </p>
-            <button type="submit" className="btn btn-primary" disabled={placingOrder || (hasCustomization && !vnpayAvailable)}>
+            {previewError && <p role="alert">{previewError}</p>}
+            {preview && <CheckoutReview preview={preview} address={`${recipientName}, ${phone} · ${street}, ${ward}, ${district}, ${city}`} />}
+            <button type="submit" className="btn btn-primary" disabled={placingOrder || (!onPlaceOrder && !preview) || (hasCustomization && !vnpayAvailable)}>
               Đặt hàng {paymentMethod}
             </button>
           </form>
@@ -761,6 +835,24 @@ export function CustomerCommerceHub({
                     <span>{order.paymentMethod}{order.paymentStatus ? ` · ${order.paymentStatus}` : ''}</span>
                   </div>
                   {order.trackingNumber && <p>Mã vận đơn <strong>{order.trackingNumber}</strong></p>}
+                  {session && (['PENDING', 'CONFIRMED', 'DELIVERED', 'COMPLETED'].includes(order.status)) &&
+                    <button type="button" className="btn btn-outline" onClick={() => {
+                      setReturnOrderCode(order.orderCode);
+                      setReturnKind(['PENDING', 'CONFIRMED'].includes(order.status) ? 'CANCEL_REQUEST' : 'RETURN_EXCHANGE');
+                    }}>Yêu cầu hủy / đổi trả</button>}
+                  {returnOrderCode === order.orderCode && <form onSubmit={submitReturnRequest} aria-label="Yêu cầu sau bán">
+                    <label>Loại yêu cầu<select value={returnKind} onChange={(event) => setReturnKind(event.target.value as typeof returnKind)}>
+                      {['PENDING', 'CONFIRMED'].includes(order.status) ? <option value="CANCEL_REQUEST">Hủy đơn</option> : <>
+                        <option value="RETURN_EXCHANGE">Đổi/trả hàng</option><option value="REFUND_ONLY">Chỉ hoàn tiền</option></>}
+                    </select></label>
+                    <label>Lý do<select value={returnReason} onChange={(event) => setReturnReason(event.target.value as typeof returnReason)}>
+                      <option value="SHOP_ERROR">Lỗi từ shop</option><option value="DAMAGED_IN_TRANSIT">Hư hại vận chuyển</option>
+                      <option value="WRONG_ITEM">Sai sản phẩm</option><option value="OTHER">Lý do khác</option>
+                    </select></label>
+                    <label>Chi tiết<textarea value={returnDetail} minLength={10} maxLength={1000} required onChange={(event) => setReturnDetail(event.target.value)} /></label>
+                    <label>Link ảnh HTTPS (tối đa 5, cách nhau bằng dấu cách)<textarea value={returnPhotos} onChange={(event) => setReturnPhotos(event.target.value)} /></label>
+                    <button type="submit" className="btn btn-primary">Gửi yêu cầu</button>
+                  </form>}
                   {order.craftingAssignedTo ? (
                     <div style={{ fontSize: '.8rem', color: '#1e654f', marginBottom: '6px' }}>
                       Thợ phụ trách: <strong>{order.craftingAssignedTo.artisanName}</strong>

@@ -307,6 +307,46 @@ export const CreateOrderInputSchema = z.object({
 });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
 
+export const OrderPreviewInputSchema = CreateOrderInputSchema.omit({ userId: true, guestSessionId: true, customerEmail: true });
+export const OrderPreviewSchema = z.object({
+  items: z.array(CartItemSnapshotSchema).min(1), subtotalVnd: z.number().int().nonnegative(),
+  discountVnd: z.number().int().nonnegative(), shippingFeeVnd: z.number().int().nonnegative(),
+  totalVnd: z.number().int().nonnegative(), voucherCode: VoucherCodeSchema.optional(),
+  shipping: ShippingQuoteSchema,
+});
+export type OrderPreview = z.infer<typeof OrderPreviewSchema>;
+
+export const ReturnRequestKindSchema = z.enum(['CANCEL_REQUEST', 'RETURN_EXCHANGE', 'REFUND_ONLY']);
+export const ReturnRequestStatusSchema = z.enum(['PENDING', 'PENDING_REFUND', 'APPROVED', 'REJECTED', 'ITEM_RECEIVED', 'REFUNDED']);
+export const ReturnReasonSchema = z.enum(['SHOP_ERROR', 'DAMAGED_IN_TRANSIT', 'WRONG_ITEM', 'OTHER']);
+export const CreateReturnRequestSchema = z.object({
+  orderCode: z.string().trim().min(8), kind: ReturnRequestKindSchema,
+  reason: ReturnReasonSchema, detail: z.string().trim().min(10).max(1000),
+  items: z.array(z.object({ productSlug: z.string().min(1), quantity: z.number().int().positive() })).min(1).optional(),
+  photoUrls: z.array(z.string().url().refine((url) => /^https:\/\//i.test(url))).max(5).default([]),
+});
+export const ReviewReturnRequestSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED', 'ITEM_RECEIVED', 'REFUNDED']),
+  rejectionReason: z.string().trim().min(10).max(500).optional(),
+  restock: z.boolean().optional(),
+  refundReference: z.string().trim().min(5).max(100).optional(),
+  refundAmountVnd: z.number().int().positive().optional(),
+});
+export const ReturnAuditEntrySchema = z.object({
+  at: z.string().datetime(), actorId: z.string(), actorRole: z.enum(['customer', 'admin', 'system']),
+  from: ReturnRequestStatusSchema.optional(), to: ReturnRequestStatusSchema,
+  note: z.string().optional(),
+});
+export const ReturnRequestSchema = z.object({
+  id: z.string(), orderCode: z.string(), userId: z.string(), kind: ReturnRequestKindSchema,
+  status: ReturnRequestStatusSchema, reason: ReturnReasonSchema, detail: z.string(),
+  items: z.array(z.object({ productSlug: z.string(), quantity: z.number().int().positive() })),
+  photoUrls: z.array(z.string().url()), rejectionReason: z.string().optional(),
+  refundReference: z.string().optional(), refundAmountVnd: z.number().int().nonnegative().optional(),
+  auditTrail: z.array(ReturnAuditEntrySchema), createdAt: z.string().datetime(),
+});
+export type ReturnRequest = z.infer<typeof ReturnRequestSchema>;
+
 export const OrderDetailSchema = z.object({
   id: z.string().min(1),
   orderCode: z.string().min(1),

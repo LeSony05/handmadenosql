@@ -49,6 +49,12 @@ export class OrdersController {
     return { vnpaySandbox: this.vnpay.isAvailable() };
   }
 
+  @Post('preview')
+  async preview(@Body() body: unknown, @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'customer');
+    return this.ordersService.previewOrder(body, actor.sub);
+  }
+
   @Get('vnpay/ipn')
   async handleVnpayIpn(@Query() query: Record<string, unknown>) {
     const notification = this.vnpay.verifyNotification(query);

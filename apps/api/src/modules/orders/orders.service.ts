@@ -13,6 +13,7 @@ import {
   CreateOrderInputSchema,
   CraftingProgressSchema,
   IdempotencyKeySchema,
+  OrderPreviewInputSchema,
   UpdateOrderStatusInputSchema,
   UpdateCodStatusInputSchema,
   type CartItemSnapshot,
@@ -283,6 +284,52 @@ export class OrdersService {
     }
 
     return committedOrder;
+  }
+
+  async previewOrder(rawInput: unknown, userId: string) {
+    const parsed = OrderPreviewInputSchema.safeParse(rawInput);
+    if (!parsed.success) throw new BadRequestException({ message: 'Thông tin báo giá không hợp lệ',
+      fieldErrors: parsed.error.flatten().fieldErrors });
+    const input = parsed.data;
+    if (input.paymentMethod === 'COD' && input.items.some((item) => item.customOptions &&
+      Object.values(item.customOptions).some(Boolean))) throw new BadRequestException('Đơn cá nhân hóa yêu cầu VNPAY');
+    const items: CartItemSnapshot[] = [];
+    const quantities = new Map<string, number>();
+    for (const line of input.items) {
+      const product = await this.ordersRepository.getAuthoritativeProduct(line.productSlug);
+      if (!product) throw new NotFoundException(`Sản phẩm ${line.productSlug} không tồn tại`);
+      const variant = line.variantSku ? product.variants?.find((item) => item.sku === line.variantSku) : product.variants?.[0];
+      if (line.variantSku && !variant && product.variants?.length) throw new ConflictException('Biến thể không còn khả dụng');
+      const stockKey = `${line.productSlug}:${variant?.sku ?? ''}`;
+      const requested = (quantities.get(stockKey) ?? 0) + line.quantity;
+      quantities.set(stockKey, requested);
+      if ((variant?.stock ?? product.stock) < requested || product.stock < requested) throw new ConflictException('Sản phẩm không đủ tồn kho');
+      const unitPriceVnd = variant?.priceVnd ?? product.priceVnd;
+      items.push({ productId: product.id, productSlug: line.productSlug, productCode: product.code,
+        productName: product.name, productType: product.productType,
+        variantSku: variant?.sku ?? line.variantSku ?? `${product.code}-STD`,
+        variantLabel: variant ? `${variant.color} • ${variant.weightOrSize}` : 'Tiêu chuẩn',
+        dyeLot: variant?.dyeLot, unitPriceVnd, quantity: line.quantity,
+        lineTotalVnd: unitPriceVnd * line.quantity, visualTheme: product.visualTheme ?? 'coral',
+        customOptions: line.customOptions });
+    }
+    const subtotalVnd = items.reduce((total, item) => total + item.lineTotalVnd, 0);
+    let discountVnd = 0;
+    if (input.voucherCode) {
+      if (/^ML10[\da-f]{24}$/i.test(input.voucherCode)) {
+        if (!await this.ordersRepository.hasReviewVoucher?.(userId, input.voucherCode)) throw new ConflictException('Voucher đánh giá không thuộc tài khoản hoặc đã dùng');
+        discountVnd = Math.floor(subtotalVnd / 10);
+      }
+      else if (this.vouchersService) {
+        const voucher = await this.vouchersService.validate(input.voucherCode, subtotalVnd);
+        if (!voucher.valid) throw new ConflictException(voucher.message);
+        discountVnd = voucher.discountVnd;
+      }
+    }
+    const shipping = (this.shipping ?? new ShippingService()).quote(input.shippingAddress.city,
+      input.shippingAddress.district, input.items, subtotalVnd, input.carrierCode);
+    return { items, subtotalVnd, discountVnd, voucherCode: input.voucherCode,
+      shippingFeeVnd: shipping.feeVnd, totalVnd: Math.max(0, subtotalVnd - discountVnd + shipping.feeVnd), shipping };
   }
 
   async listOrders(userId?: string): Promise<{ items: OrderDetail[] }> {
