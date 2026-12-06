@@ -537,7 +537,7 @@ export const RecordActivityInputSchema = z.object({
   actionType: ActivityActionTypeSchema,
   productSlug: z.string().trim().optional(),
   searchQuery: z.string().trim().optional(),
-  metadata: z.record(z.string()).default({}),
+  metadata: z.record(z.string(), z.string()).default({}),
 });
 export type RecordActivityInput = z.infer<typeof RecordActivityInputSchema>;
 
@@ -549,7 +549,7 @@ export const ActivityEventSchema = z.object({
   actionType: ActivityActionTypeSchema,
   productSlug: z.string().optional(),
   searchQuery: z.string().optional(),
-  metadata: z.record(z.string()).default({}),
+  metadata: z.record(z.string(), z.string()).default({}),
   storageEngine: z.enum(['cassandra', 'memory-fallback']),
 });
 export type ActivityEvent = z.infer<typeof ActivityEventSchema>;

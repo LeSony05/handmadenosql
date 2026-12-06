@@ -29,6 +29,7 @@ import { VnpayService } from './vnpay.service.js';
 import { EmailService } from '../notifications/email.service.js';
 import { renderEmail } from '../notifications/email-templates.js';
 import { loadEnvironment } from '../../config/environment.js';
+import { setRequestOrder } from '../../common/logging/request-context.js';
 
 export const ORDER_SIDE_EFFECTS_PORT = Symbol('ORDER_SIDE_EFFECTS_PORT');
 
@@ -102,6 +103,7 @@ export class OrdersService {
     }
     const isReviewVoucher = Boolean(input.voucherCode && /^ML10[\da-f]{24}$/i.test(input.voucherCode));
     const orderCode = `ML-${randomUUID().toUpperCase()}`;
+    setRequestOrder(orderCode);
     const commit = async (session?: ClientSession): Promise<OrderDetail> => {
       const reservedItems: Array<{ slug: string; quantity: number; variantSku?: string }> = [];
       const snapshotItems: CartItemSnapshot[] = [];

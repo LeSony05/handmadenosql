@@ -1,0 +1,36 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Start test databases
+        run: |
+          cp .env.example .env
+          docker compose up -d mongodb redis
+          for attempt in $(seq 1 45); do
+            if docker compose exec -T mongodb mongosh --quiet -u handmade_admin -p handmade_dev_password --authenticationDatabase admin --eval 'db.hello().isWritablePrimary' | grep -q true && docker compose exec -T redis redis-cli ping | grep -q PONG; then exit 0; fi
+            sleep 2
+          done
+          docker compose ps
+          exit 1
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run test:e2e -w @handmade/api
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - name: Stop test databases
+        if: always()
+        run: docker compose down

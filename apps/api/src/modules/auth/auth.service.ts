@@ -28,6 +28,7 @@ import { AuthMailService } from './auth-mail.service.js';
 import { loadEnvironment } from '../../config/environment.js';
 import { REDIS_KV_STORE, type RedisKeyValueStorePort } from '../../database/redis/redis-kv.service.js';
 import { loginRateKey } from './rate-limit-key.js';
+import { setRequestUser } from '../../common/logging/request-context.js';
 
 export interface JwtClaims {
   sub: string;
@@ -159,6 +160,7 @@ export class AuthService {
   async authenticate(authorization: string | undefined, ...roles: UserRole[]): Promise<JwtClaims> {
     if (!authorization?.startsWith('Bearer ')) throw new UnauthorizedException('Thiếu access token');
     const claims = await this.verifyAccessToken(authorization.slice(7).trim());
+    setRequestUser(claims.sub);
     if (roles.length && !roles.includes(claims.role)) throw new ForbiddenException('Không đủ quyền truy cập');
     return claims;
   }

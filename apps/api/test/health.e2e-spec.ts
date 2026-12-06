@@ -113,4 +113,14 @@ describe('HealthController (e2e)', () => {
       },
     });
   });
+
+  it('requires Redis for core readiness even when secondary databases are optional', async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DATABASE_HEALTH_ADAPTERS).useValue([
+        stubAdapter('mongodb', 'up'), stubAdapter('redis', 'down'),
+        stubAdapter('cassandra', 'up'), stubAdapter('neo4j', 'up'),
+      ]).compile();
+    app = configureApiApp(moduleRef.createNestApplication()); await app.init();
+    expect((await request(app.getHttpServer()).get('/api/v1/health/ready')).status).toBe(503);
+  });
 });

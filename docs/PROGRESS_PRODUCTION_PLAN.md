@@ -163,10 +163,26 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 
 **Files đã làm:** `packages/shared-types/src/commerce.ts`, `.env.example`, `apps/api/src/config/environment.ts`, `apps/api/src/modules/shipping/{shipping.module.ts,shipping.controller.ts,shipping-webhook.controller.ts,shipping-webhook.service.ts,carriers/}`, `apps/api/src/modules/orders/{order.schema.ts,orders.controller.ts,orders.repository.ts,orders.service.ts}`, `apps/api/test/ghn.e2e-spec.ts`, `apps/admin/src/{app/orders/page.tsx,features/orders/admin-orders-manager.tsx}`, `apps/web/src/app/(shop)/orders/track/page.tsx` và file tiến độ này.
 
-## Phase 9 — Chưa bắt đầu
+## Phase 9 — Vận hành, giám sát và release gate
+
+**Code & Auto Tests:** `CODE_AND_AUTO_TESTS_PASSED`.
+
+- Contract chung thêm schema readiness và request log. API gắn UUID `x-request-id`, JSON log có userId/orderCode khi có, lọc đường dẫn nhạy cảm và không log body/header; lỗi 5xx được gửi Sentry nếu có DSN, phản hồi lỗi ngoài ý muốn được chuẩn hóa. Web/Admin khởi tạo Sentry server/client khi có DSN với thu thập PII bị tắt. Readiness yêu cầu MongoDB + Redis; Cassandra/Neo4j chỉ bắt buộc khi `REQUIRE_EXTENDED_DATABASES=true`.
+- Backup nén `mongodump`, mã hóa AES-256-GCM, đẩy bucket riêng và giữ 7 bản daily/4 bản weekly. Restore verify giải mã vào database tạm, kiểm bốn collection cốt lõi và xóa database tạm. Đã chạy local end-to-end với MongoDB replica set: `san_pham=20`, `don_hang=13`, `nguoi_dung=11`, `ma_giam_gia=3` tại thời điểm kiểm; bản test dùng khóa mã hóa tạm và file local, chưa kiểm S3/R2 thật.
+- GitHub Actions chạy `npm ci`, typecheck, unit/UI, API e2e trên `handmade_test`, build và `npm audit --audit-level=high` trên PR/push main. Runbook có checklist HTTPS, secret, VNPAY Sandbox/Production, backup/restore, cảnh báo và rollback. `render.yaml` khai báo các env triển khai; giá trị secret chờ cấu hình thật.
+- Cập nhật Next.js 16.5, Vitest 5.1, Zod 4.6 và Nest CLI 12 để xử lý cảnh báo security; schema `z.record` chuyển API 2 tham số. Build Next.js dùng Webpack vì Turbopack cần mở cổng nội bộ và bị sandbox chặn. `npm audit --audit-level=high` exit 0: 0 high/critical, còn 2 low của dependency transitively qua Nest CLI.
+- `npm run typecheck`: 5/5 task pass.
+- `npm run test`: 75/75 test pass (shared 9, API 49, web 9, admin 8).
+- `npm run test:e2e -w @handmade/api`: 11/11 suites, 45/45 test pass trên `handmade_test`.
+- `npm run build`: 4/4 workspace pass.
+
+**Staging / External Verification:** `PENDING_EXTERNAL_ENV` — chưa có HTTPS staging, Sentry DSN, secret manager, VNPAY Sandbox, SMTP/Resend, S3/R2 và GHN. Restore đã diễn tập trên MongoDB cục bộ với file mã hóa cục bộ, chưa xác minh tải bản backup mới nhất từ Object Storage ngoài hoặc cảnh báo thực tế. Không mở bán cho tới khi checklist [runbook](RUNBOOK_PRODUCTION.md) được nghiệm thu trên staging.
+
+**Files đã làm:** `packages/shared-types/src/{operations.ts,index.ts,catalog.ts,commerce.ts}`, `apps/api/src/{common/logging/,config/environment.ts,health/health.controller.ts,main.ts,modules/auth/auth.service.ts,modules/orders/orders.service.ts}`, `apps/api/test/health.e2e-spec.ts`, `apps/web/src/{instrumentation.ts,instrumentation-client.ts,sentry.server.config.ts}`, `apps/admin/src/{instrumentation.ts,instrumentation-client.ts,sentry.server.config.ts}`, `database-scripts/backup/{backup.mjs,backup.sh,restore-verify.mjs,restore-verify.sh}`, `.github/workflows/ci.yml`, `docs/RUNBOOK_PRODUCTION.md`, `.env.example`, `render.yaml`, `apps/{api,web,admin}/package.json`, `apps/{web,admin}/tsconfig.json`, `packages/shared-types/package.json`, `package-lock.json` và file tiến độ này.
 
 | Phase | Code & Auto Tests | Staging / External Verification | Commit |
 | --- | --- | --- | --- |
+| 0 — Preflight | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV cho dịch vụ ngoài | `6f4b056` |
 | 1 — Đơn hàng, kho, voucher | CODE_AND_AUTO_TESTS_PASSED | Không yêu cầu dịch vụ ngoài | `feat(phase-1)` — xem `git log --oneline` |
 | 2 — Tài khoản, bảo mật | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-2)` — xem `git log --oneline` |
 | 3 — VNPAY | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-3)` — xem `git log --oneline` |
@@ -175,6 +191,6 @@ Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-produ
 | 6 — Checkout, đổi trả | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-6)` — xem `git log --oneline` |
 | 7 — Kho, ảnh, CSKH | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-7)` — xem `git log --oneline` |
 | 8 — GHN | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-8)` — xem `git log --oneline` |
-| 9 — Vận hành | PENDING | PENDING_EXTERNAL_ENV | — |
+| 9 — Vận hành | CODE_AND_AUTO_TESTS_PASSED | PENDING_EXTERNAL_ENV | `feat(phase-9)` — xem `git log --oneline` |
 
 Không chuyển Phase khi Phase hiện tại chưa có code, các test bắt buộc và toàn bộ lệnh kiểm chứng xanh.

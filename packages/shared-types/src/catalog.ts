@@ -143,11 +143,11 @@ export const ProductDetailSchema = ProductSummarySchema.extend({
   careInstructions: z.array(CareInstructionSchema).default([]),
   benefits: z.array(z.string()).default([]),
   specifications: z.array(ProductSpecificationSchema).default([]),
-  attributes: z.record(z.unknown()).optional(),
+  attributes: z.record(z.string(), z.unknown()).optional(),
   kitResources: KitResourcesSchema.optional(),
   variants: z.array(ProductVariantSchema).default([]),
   recentReviews: z.array(RecentReviewSubsetSchema).max(3).optional(),
-  ratingBreakdown: z.record(z.number().int().nonnegative()).optional(),
+  ratingBreakdown: z.record(z.string(), z.number().int().nonnegative()).optional(),
   updatedAt: z.string().datetime().optional(),
   relatedProducts: z.array(ProductSummarySchema).default([]),
 });
@@ -226,7 +226,7 @@ export const CreateProductInputSchema = z.object({
   careInstructions: z.array(CareInstructionSchema).default([]),
   benefits: z.array(z.string()).default([]),
   specifications: z.array(ProductSpecificationSchema).default([]),
-  attributes: z.record(z.unknown()).optional(),
+  attributes: z.record(z.string(), z.unknown()).optional(),
   kitResources: KitResourcesSchema.optional(),
   variants: z.array(ProductVariantSchema).default([]).refine(
     (variants) => new Set(variants.map(({ sku }) => sku)).size === variants.length,

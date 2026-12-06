@@ -1,5 +1,6 @@
 import { Controller, Get, HttpException, HttpStatus, Inject } from '@nestjs/common';
 import { DatabaseHealthService } from '../database/database-health.service.js';
+import { loadEnvironment } from '../config/environment.js';
 
 @Controller('health')
 export class HealthController {
@@ -20,7 +21,9 @@ export class HealthController {
   @Get('ready')
   async getReadiness() {
     const databases = await this.databaseHealthService.checkAll();
-    const isReady = databases.mongodb === 'up';
+    const extended = loadEnvironment().requireExtendedDatabases;
+    const isReady = databases.mongodb === 'up' && databases.redis === 'up' &&
+      (!extended || databases.cassandra === 'up' && databases.neo4j === 'up');
 
     const payload = {
       status: isReady ? 'ready' : 'unavailable',

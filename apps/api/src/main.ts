@@ -10,6 +10,9 @@ import { loadEnvironment } from './config/environment.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { RedisKeyValueService } from './database/redis/redis-kv.service.js';
 import { loginRateKey } from './modules/auth/rate-limit-key.js';
+import { requestLogMiddleware } from './common/logging/request-context.js';
+import { ApiErrorFilter } from './common/logging/error-filter.js';
+import { initApiSentry } from './common/logging/sentry.js';
 
 function loadRootEnvFile(): void {
   const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -33,6 +36,9 @@ function loadRootEnvFile(): void {
 export function configureApiApp(app: INestApplication): INestApplication {
   const config = loadEnvironment();
   const limiter = app.get(RedisKeyValueService);
+  initApiSentry();
+  app.use(requestLogMiddleware);
+  app.useGlobalFilters(new ApiErrorFilter());
   const rateNamespace = process.env.NODE_ENV === 'test' ? `test:${randomUUID()}` : 'live';
   (app as NestExpressApplication).useBodyParser('json', { limit: '256kb' });
   app.use((_request: unknown, response: { setHeader(name: string, value: string): void }, next: () => void) => {

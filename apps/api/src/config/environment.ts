@@ -40,6 +40,15 @@ export interface ApiEnvironment {
   ghnToken?: string;
   ghnShopId?: number;
   ghnWebhookToken?: string;
+  sentryDsn?: string;
+  requireExtendedDatabases: boolean;
+  backupS3Endpoint?: string;
+  backupS3Region: string;
+  backupS3Bucket?: string;
+  backupS3AccessKeyId?: string;
+  backupS3SecretAccessKey?: string;
+  backupEncryptionKey?: string;
+  nextPublicSentryDsn?: string;
 }
 
 export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnvironment {
@@ -96,5 +105,14 @@ export function loadEnvironment(env: NodeJS.ProcessEnv = process.env): ApiEnviro
     ghnToken: env.GHN_TOKEN,
     ghnShopId: env.GHN_SHOP_ID ? Number(env.GHN_SHOP_ID) : undefined,
     ghnWebhookToken: env.GHN_WEBHOOK_TOKEN,
+    sentryDsn: env.SENTRY_DSN,
+    requireExtendedDatabases: env.REQUIRE_EXTENDED_DATABASES === 'true',
+    backupS3Endpoint: env.BACKUP_S3_ENDPOINT,
+    backupS3Region: env.BACKUP_S3_REGION ?? 'auto',
+    backupS3Bucket: env.BACKUP_S3_BUCKET,
+    backupS3AccessKeyId: env.BACKUP_S3_ACCESS_KEY_ID,
+    backupS3SecretAccessKey: env.BACKUP_S3_SECRET_ACCESS_KEY,
+    backupEncryptionKey: env.BACKUP_ENCRYPTION_KEY,
+    nextPublicSentryDsn: env.NEXT_PUBLIC_SENTRY_DSN,
   };
 }
