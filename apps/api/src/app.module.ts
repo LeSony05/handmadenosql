@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { MongodbModule } from './database/mongodb/mongodb.module.js';
+import { HealthModule } from './health/health.module.js';
+import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { CartsModule } from './modules/carts/carts.module.js';
+import { CategoriesModule } from './modules/categories/categories.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
+import { ProductsModule } from './modules/products/products.module.js';
+import { RecommendationsModule } from './modules/recommendations/recommendations.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
+import { NosqlLabModule } from './modules/nosql-lab/nosql-lab.module.js';
+import { VouchersModule } from './modules/vouchers/vouchers.module.js';
+
+@Module({
+  imports: [
+    MongodbModule,
+    HealthModule,
+    CategoriesModule,
+    ProductsModule,
+    AuthModule,
+    CartsModule,
+    OrdersModule,
+    ReviewsModule,
+    ActivityLogsModule,
+    RecommendationsModule,
+    NosqlLabModule,
+    VouchersModule,
+  ],
+})
+export class AppModule {}

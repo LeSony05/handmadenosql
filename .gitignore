@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.next/
+.superpowers/
+coverage/
+dist/
+node_modules/
+npm-debug.log*
+next-env.d.ts
+*.tsbuildinfo
+.turbo/

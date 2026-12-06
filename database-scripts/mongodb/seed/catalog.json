@@ -1,0 +1,1566 @@
+{
+  "categories": [
+    {
+      "slug": "len-soi",
+      "name": "Len sợi",
+      "description": "40+ bảng màu mềm mại, ít xù cho thú bông, khăn và áo len.",
+      "accentToken": "rose",
+      "productCount": 6,
+      "parentId": null,
+      "ancestors": [],
+      "attributeTemplate": [
+        {
+          "key": "fiber_composition",
+          "label": "Thành phần sợi",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "yarn_weight",
+          "label": "Trọng lượng cuộn",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "recommended_crochet_hook",
+          "label": "Kim móc khuyến nghị",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "slug": "bo-kit-diy",
+      "name": "Bộ kit DIY",
+      "description": "Đủ đồ, dễ bắt đầu kèm hướng dẫn chi tiết cho người mới.",
+      "accentToken": "butter",
+      "productCount": 5,
+      "parentId": null,
+      "ancestors": [],
+      "attributeTemplate": [
+        {
+          "key": "difficulty_level",
+          "label": "Độ khó",
+          "type": "select",
+          "required": true,
+          "options": [
+            "Người mới",
+            "Trung bình",
+            "Nâng cao"
+          ]
+        },
+        {
+          "key": "includes_chart_pdf",
+          "label": "Kèm chart móc PDF & video",
+          "type": "boolean",
+          "required": true
+        }
+      ]
+    },
+    {
+      "slug": "handmade",
+      "name": "Handmade",
+      "description": "Quà tặng độc bản được đan móc thủ công tỉ mỉ từ Đà Lạt.",
+      "accentToken": "lavender",
+      "productCount": 5,
+      "parentId": null,
+      "ancestors": [],
+      "attributeTemplate": [
+        {
+          "key": "dimensions_cm",
+          "label": "Kích thước thực tế (cm)",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "filling_material",
+          "label": "Chất liệu ruột gòn",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "crafting_lead_time_days",
+          "label": "Thời gian chế tác (ngày)",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "allow_customization",
+          "label": "Hỗ trợ thêu tên / phối màu",
+          "type": "boolean",
+          "required": false
+        }
+      ]
+    },
+    {
+      "slug": "dung-cu",
+      "name": "Dụng cụ",
+      "description": "Kim móc cán mềm, kim khâu len, đánh dấu mũi và phụ kiện.",
+      "accentToken": "mint",
+      "productCount": 4,
+      "parentId": null,
+      "ancestors": [],
+      "attributeTemplate": [
+        {
+          "key": "material",
+          "label": "Vật liệu thân kim",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "hook_size_mm",
+          "label": "Kích thước đầu kim (mm)",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "ergonomic_grip",
+          "label": "Tay cầm công thái học",
+          "type": "boolean",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "code": "LEN-001",
+      "slug": "len-milk-cotton-125g",
+      "name": "Len Milk Cotton 125g",
+      "categorySlug": "len-soi",
+      "categoryName": "Len sợi",
+      "priceVnd": 68000,
+      "compareAtPriceVnd": 78000,
+      "stock": 124,
+      "status": "active",
+      "tag": "Bán chạy",
+      "visualTheme": "coral",
+      "ratingAverage": 4.9,
+      "ratingCount": 128,
+      "featured": true,
+      "shortDescription": "Sợi len mềm, nhẹ, ít xù và lên màu chuẩn. Phù hợp móc thú bông, áo, mũ và nhiều dự án nhỏ xinh cho cả người mới.",
+      "descriptionTitle": "Mềm, bền và dễ làm quen.",
+      "descriptionParagraphs": [
+        "Milk Cotton là dòng len pha cotton có độ mềm vừa phải, bề mặt mịn và ít tách sợi. Sợi giữ phom tốt nhưng vẫn đủ nhẹ để tạo cảm giác thoải mái khi dùng cho quần áo hoặc phụ kiện.",
+        "Màu Cam san hô được nhuộm đều, lên hình tươi và không quá chói. Một cuộn 125g đủ cho một thú bông cỡ vừa, hai chiếc mũ em bé hoặc một chiếc khăn nhỏ."
+      ],
+      "recommendedUses": [
+        "Đồ trang trí nhà",
+        "Áo, mũ em bé",
+        "Túi và phụ kiện",
+        "Thú bông amigurumi"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Giặt nhẹ bằng tay",
+          "detail": "Ưu tiên nước mát dưới 30°C và xà phòng dịu nhẹ."
+        },
+        {
+          "step": "02",
+          "title": "Không vắt xoắn",
+          "detail": "Ép nhẹ nước bằng khăn để sản phẩm không mất phom."
+        },
+        {
+          "step": "03",
+          "title": "Phơi trên mặt phẳng",
+          "detail": "Tránh nắng gắt và không treo khi sản phẩm còn ướt."
+        },
+        {
+          "step": "04",
+          "title": "Cất nơi khô thoáng",
+          "detail": "Dùng túi vải thay cho túi nhựa kín lâu ngày."
+        }
+      ],
+      "benefits": [
+        "Thành phần: 60% cotton, 40% acrylic cao cấp",
+        "Gợi ý kim móc: 3.0–4.0 mm",
+        "Đổi màu miễn phí trong vòng 7 ngày"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "LEN-MC-125-CORAL"
+        },
+        {
+          "label": "Thành phần",
+          "value": "60% Cotton, 40% Acrylic"
+        },
+        {
+          "label": "Trọng lượng",
+          "value": "125g ± 5g"
+        },
+        {
+          "label": "Chiều dài",
+          "value": "Khoảng 220 mét / cuộn"
+        },
+        {
+          "label": "Độ dày sợi",
+          "value": "2.5mm — nhóm DK / Light Worsted"
+        },
+        {
+          "label": "Kim móc phù hợp",
+          "value": "3.0–4.0mm"
+        },
+        {
+          "label": "Kim đan phù hợp",
+          "value": "3.5–4.5mm"
+        },
+        {
+          "label": "Xuất xứ",
+          "value": "Việt Nam"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "LEN-001-CORAL-125",
+          "color": "Cam san hô",
+          "colorHex": "#ec6847",
+          "material": "60% Cotton, 40% Acrylic",
+          "weightOrSize": "125g",
+          "priceVnd": 68000,
+          "stock": 24,
+          "dyeLot": "DL-2026-A10"
+        },
+        {
+          "sku": "LEN-001-LAVENDER-125",
+          "color": "Tím lavender",
+          "colorHex": "#c9b8f4",
+          "material": "60% Cotton, 40% Acrylic",
+          "weightOrSize": "125g",
+          "priceVnd": 68000,
+          "stock": 35,
+          "dyeLot": "DL-2026-A12"
+        },
+        {
+          "sku": "LEN-001-MINT-250",
+          "color": "Xanh mint",
+          "colorHex": "#bde3d1",
+          "material": "60% Cotton, 40% Acrylic",
+          "weightOrSize": "250g",
+          "priceVnd": 128000,
+          "stock": 65,
+          "dyeLot": "DL-2026-A14"
+        }
+      ],
+      "productType": "yarn",
+      "attributes": {
+        "fiber_composition": "60% Cotton, 40% Acrylic",
+        "yarn_weight": "125g ± 5g",
+        "recommended_crochet_hook": "3.0mm - 4.0mm"
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/yarn-milk-cotton.jpg"
+    },
+    {
+      "code": "KIT-014",
+      "slug": "bo-kit-moc-tulip",
+      "name": "Bộ kit móc Tulip",
+      "categorySlug": "bo-kit-diy",
+      "categoryName": "Bộ kit DIY",
+      "priceVnd": 159000,
+      "stock": 28,
+      "status": "active",
+      "tag": "Cho người mới",
+      "visualTheme": "mint",
+      "ratingAverage": 4.8,
+      "ratingCount": 89,
+      "featured": true,
+      "shortDescription": "Bộ kit tự móc chậu hoa Tulip xinh xắn, đã bao gồm len, kim móc, bông nhồi và video hướng dẫn từng mũi.",
+      "descriptionTitle": "Chậu hoa nhỏ không bao giờ héo.",
+      "descriptionParagraphs": [
+        "Bộ kit móc Tulip được thiết kế riêng cho người chưa từng cầm kim móc. Video hướng dẫn quay cận cảnh tốc độ chậm giúp bạn hoàn thành bông hoa đầu tiên chỉ sau một buổi chiều."
+      ],
+      "recommendedUses": [
+        "Quà tặng sinh nhật",
+        "Trang trí bàn học",
+        "Thư giãn cuối tuần"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Phủi bụi định kỳ",
+          "detail": "Dùng cọ mềm hoặc lăn bụi nhẹ nhàng trên cánh hoa."
+        }
+      ],
+      "benefits": [
+        "Kèm kim móc cán mềm 3.0mm và kim khâu len",
+        "Video hướng dẫn chi tiết cho người mới bắt đầu",
+        "Hỗ trợ sửa mũi móc 1:1 qua tin nhắn"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "KIT-014"
+        },
+        {
+          "label": "Thời gian hoàn thiện",
+          "value": "2–3 giờ"
+        },
+        {
+          "label": "Độ khó",
+          "value": "Cơ bản (Beginner)"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "KIT-014-ROSE",
+          "color": "Hồng phấn",
+          "colorHex": "#f3b8ba",
+          "material": "Milk Cotton + Bông gòn",
+          "weightOrSize": "Bộ đầy đủ",
+          "priceVnd": 159000,
+          "stock": 18
+        },
+        {
+          "sku": "KIT-014-BUTTER",
+          "color": "Vàng bơ",
+          "colorHex": "#f8dc82",
+          "material": "Milk Cotton + Bông gòn",
+          "weightOrSize": "Bộ đầy đủ",
+          "priceVnd": 159000,
+          "stock": 10
+        }
+      ],
+      "productType": "kit",
+      "attributes": {
+        "difficulty_level": "Người mới",
+        "includes_chart_pdf": true,
+        "estimated_hours": 3
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/diy-crochet-kit.jpg"
+    },
+    {
+      "code": "HM-021",
+      "slug": "tui-moc-daisy-mini",
+      "name": "Túi móc Daisy mini",
+      "categorySlug": "handmade",
+      "categoryName": "Handmade",
+      "priceVnd": 289000,
+      "stock": 3,
+      "status": "active",
+      "tag": "Độc bản",
+      "visualTheme": "yellow",
+      "ratingAverage": 5.0,
+      "ratingCount": 46,
+      "featured": true,
+      "shortDescription": "Túi đeo vai móc tay họa tiết hoa cúc nổi, lót vải canvas dày dặn, đựng vừa điện thoại và ví nhỏ.",
+      "descriptionTitle": "Món phụ kiện mang nắng Đà Lạt.",
+      "descriptionParagraphs": [
+        "Mỗi chiếc túi Daisy mini được nghệ nhân Mây & Len móc thủ công trong 8 giờ liên tục từ sợi cotton dệt chắc chắn, không bai dão khi đựng đồ."
+      ],
+      "recommendedUses": [
+        "Dạo phố cuối tuần",
+        "Chụp ảnh dã ngoại",
+        "Quà tặng bạn thân"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Giặt tay nhẹ nhàng",
+          "detail": "Không dùng bàn chải cứng chà trực tiếp lên tâm hoa cúc."
+        }
+      ],
+      "benefits": [
+        "Có lớp lót vải thô và nút bấm nam châm",
+        "Tặng kèm túi vải chống bụi và thiệp viết tay"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "HM-021"
+        },
+        {
+          "label": "Kích thước",
+          "value": "19 × 21 cm (dây đeo 98 cm)"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Sợi Cotton dệt + Lót Canvas"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "HM-021-CREAM",
+          "color": "Kem hoa vàng",
+          "colorHex": "#f8dc82",
+          "material": "Sợi Cotton dệt",
+          "weightOrSize": "19x21cm",
+          "priceVnd": 289000,
+          "stock": 3,
+          "leadTimeOverrideDays": 0
+        }
+      ],
+      "productType": "handmade",
+      "attributes": {
+        "dimensions_cm": "19 × 21 cm (dây đeo 98 cm)",
+        "filling_material": "Bông gòn bi kháng khuẩn loại 1",
+        "crafting_lead_time_days": 4,
+        "allow_customization": true
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/handmade-daisy-bag.jpg"
+    },
+    {
+      "code": "DC-008",
+      "slug": "bo-kim-moc-can-mem",
+      "name": "Bộ kim móc cán mềm",
+      "categorySlug": "dung-cu",
+      "categoryName": "Dụng cụ",
+      "priceVnd": 229000,
+      "compareAtPriceVnd": 259000,
+      "stock": 42,
+      "status": "active",
+      "tag": "Mới về",
+      "visualTheme": "purple",
+      "ratingAverage": 4.7,
+      "ratingCount": 62,
+      "featured": true,
+      "shortDescription": "Bộ 9 cây kim móc đầu hợp kim trơn mượt, tay cầm silicone êm ái giúp móc lâu không mỏi cổ tay.",
+      "descriptionTitle": "Trợ thủ êm tay cho mọi dự án dài hơi.",
+      "descriptionParagraphs": [
+        "Đầu kim được đánh bóng kỹ giúp lướt qua sợi len mượt mà không gây tước sợi. Tay cầm cao su non chống trượt phù hợp cả kiểu cầm bút và cầm dao."
+      ],
+      "recommendedUses": [
+        "Móc thú bông",
+        "Móc áo len",
+        "Móc túi sợi thô"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Đủ size từ 2.0mm đến 6.0mm",
+        "Kèm bóp đựng vải pastel, kéo bấm và 10 ghim đánh dấu"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "DC-008"
+        },
+        {
+          "label": "Số lượng kim",
+          "value": "9 cây (2.0mm – 6.0mm)"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Hợp kim nhôm + Cán TPR"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "DC-008-PASTEL",
+          "color": "Pastel đa sắc",
+          "colorHex": "#c9b8f4",
+          "material": "Nhôm + Silicone",
+          "weightOrSize": "Bộ 9 kim",
+          "priceVnd": 229000,
+          "stock": 42
+        }
+      ],
+      "productType": "tool",
+      "attributes": {
+        "material": "Hợp kim nhôm + Cán TPR",
+        "hook_size_mm": "2.0mm - 6.0mm",
+        "ergonomic_grip": true
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/tools-crochet-hooks.jpg"
+    },
+    {
+      "code": "LEN-002",
+      "slug": "len-nhung-baby-blue",
+      "name": "Len nhung Baby Blue",
+      "categorySlug": "len-soi",
+      "categoryName": "Len sợi",
+      "priceVnd": 42000,
+      "stock": 85,
+      "status": "active",
+      "tag": "Mềm mịn",
+      "visualTheme": "blue",
+      "ratingAverage": 4.8,
+      "ratingCount": 76,
+      "featured": false,
+      "shortDescription": "Len nhung đũa sợi tròn bông xốp như mây, thích hợp làm thú bông ôm ngủ và chăn em bé.",
+      "descriptionTitle": "Mềm như chạm vào đám mây nhỏ.",
+      "descriptionParagraphs": [
+        "Sợi nhung dày dặn giúp lên sản phẩm cực nhanh, chỉ cần 1–2 cuộn là hoàn thiện một chú gấu bông bầuĩnh."
+      ],
+      "recommendedUses": [
+        "Thú nhồi bông cỡ lớn",
+        "Chăn đắp sofa",
+        "Gối tựa lưng"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Không rụng lông, an toàn cho làn da nhạy cảm"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "LEN-002"
+        },
+        {
+          "label": "Trọng lượng",
+          "value": "100g"
+        },
+        {
+          "label": "Kim móc phù hợp",
+          "value": "4.5–5.5mm"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "LEN-002-BLUE-100",
+          "color": "Xanh Baby Blue",
+          "colorHex": "#c9dfee",
+          "material": "100% Polyester Velvet",
+          "weightOrSize": "100g",
+          "priceVnd": 42000,
+          "stock": 85,
+          "dyeLot": "DL-2026-A10"
+        }
+      ],
+      "productType": "yarn",
+      "attributes": {
+        "fiber_composition": "60% Cotton, 40% Acrylic",
+        "yarn_weight": "100g",
+        "recommended_crochet_hook": "3.0mm - 4.0mm"
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+    },
+    {
+      "code": "HM-022",
+      "slug": "tho-bong-moc-tay-mo",
+      "name": "Thỏ bông móc tay Mơ",
+      "categorySlug": "handmade",
+      "categoryName": "Handmade",
+      "priceVnd": 320000,
+      "stock": 14,
+      "status": "active",
+      "tag": "Quà xinh",
+      "visualTheme": "cream",
+      "ratingAverage": 5.0,
+      "ratingCount": 31,
+      "featured": false,
+      "shortDescription": "Thỏ bông tai dài mặc váy yếm pastel, nhồi bông kháng khuẩn êm ái, món quà dịu dàng cho bé và người thương.",
+      "descriptionTitle": "Người bạn nhỏ lắng nghe mọi giấc mơ.",
+      "descriptionParagraphs": [
+        "Thỏ Mơ sử dụng mắt chốt an toàn và sợi cotton hữu cơ lành tính, từng đường khâu ráp nối đều được giấu mũi khéo léo."
+      ],
+      "recommendedUses": [
+        "Quà thôi nôi",
+        "Trang trí phòng ngủ"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Bông gòn bi kháng khuẩn không xẹp",
+        "Miễn phí thêu tên lên tai thỏ"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "HM-022"
+        },
+        {
+          "label": "Chiều cao",
+          "value": "28 cm"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "HM-022-CREAM",
+          "color": "Kem sữa",
+          "colorHex": "#ead9c8",
+          "material": "Organic Cotton",
+          "weightOrSize": "28cm",
+          "priceVnd": 320000,
+          "stock": 14,
+          "leadTimeOverrideDays": 0
+        }
+      ],
+      "productType": "handmade",
+      "attributes": {
+        "dimensions_cm": "15 x 10 x 26 cm",
+        "filling_material": "Bông gòn bi kháng khuẩn loại 1",
+        "crafting_lead_time_days": 4,
+        "allow_customization": true
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/handmade-amigurumi-rabbit.jpg"
+    },
+    {
+      "code": "LEN-003",
+      "slug": "len-milk-cotton-mint",
+      "name": "Len Milk Cotton Mint",
+      "categorySlug": "len-soi",
+      "categoryName": "Len sợi",
+      "priceVnd": 68000,
+      "stock": 64,
+      "status": "active",
+      "tag": "Phối màu đẹp",
+      "visualTheme": "mint",
+      "ratingAverage": 4.9,
+      "ratingCount": 94,
+      "featured": false,
+      "shortDescription": "Sắc xanh bạc hà mát mắt thuộc bảng màu Milk Cotton 125g, cực ăn ý khi phối cùng kem sữa và vàng bơ.",
+      "descriptionTitle": "Sắc xanh dịu mát cho góc thủ công.",
+      "descriptionParagraphs": [
+        "Cùng chất sợi 60% cotton êm tay, tông xanh mint rất được ưa chuộng để móc lá cây, khủng long nhỏ và áo cardigan mùa xuân."
+      ],
+      "recommendedUses": [
+        "Móc lá hoa",
+        "Áo khoác nhẹ",
+        "Phụ kiện tóc"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Chuẩn tông pastel Hàn Quốc",
+        "Đổi màu miễn phí 7 ngày"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "LEN-003"
+        },
+        {
+          "label": "Trọng lượng",
+          "value": "125g"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "LEN-003-MINT-125",
+          "color": "Xanh mint",
+          "colorHex": "#bde3d1",
+          "material": "60% Cotton, 40% Acrylic",
+          "weightOrSize": "125g",
+          "priceVnd": 68000,
+          "stock": 64,
+          "dyeLot": "DL-2026-C10"
+        }
+      ],
+      "productType": "yarn",
+      "attributes": {
+        "fiber_composition": "60% Cotton, 40% Acrylic",
+        "yarn_weight": "125g",
+        "recommended_crochet_hook": "3.0mm - 4.0mm"
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+    },
+    {
+      "code": "LEN-004",
+      "slug": "len-cotton-lavender",
+      "name": "Len Cotton Lavender",
+      "categorySlug": "len-soi",
+      "categoryName": "Len sợi",
+      "priceVnd": 72000,
+      "stock": 52,
+      "status": "active",
+      "tag": "Mới về",
+      "visualTheme": "purple",
+      "ratingAverage": 4.8,
+      "ratingCount": 67,
+      "featured": false,
+      "shortDescription": "Len cotton se chặt tông tím oải hương Đà Lạt, đứng phom tốt cho túi xách, mũ bucket và lót ly.",
+      "descriptionTitle": "Sắc tím mộng mơ từ đồi hoa Đà Lạt.",
+      "descriptionParagraphs": [
+        "Sợi cotton se 5 ply chắc chắn, giúp mũi móc sắc nét và rõ hoa văn."
+      ],
+      "recommendedUses": [
+        "Mũ bucket",
+        "Lót ly",
+        "Hoa lavender móc"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Không xù lông sau nhiều lần giặt"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "LEN-004"
+        },
+        {
+          "label": "Trọng lượng",
+          "value": "125g"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "LEN-004-LAV-125",
+          "color": "Tím lavender",
+          "colorHex": "#c9b8f4",
+          "material": "100% Combed Cotton",
+          "weightOrSize": "125g",
+          "priceVnd": 72000,
+          "stock": 52,
+          "dyeLot": "DL-2026-D10"
+        }
+      ],
+      "productType": "yarn",
+      "attributes": {
+        "fiber_composition": "60% Cotton, 40% Acrylic",
+        "yarn_weight": "125g",
+        "recommended_crochet_hook": "3.0mm - 4.0mm"
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+    },
+    {
+      "code": "KIT-015",
+      "slug": "combo-len-pastel-5-mau",
+      "name": "Combo len Pastel 5 màu",
+      "categorySlug": "bo-kit-diy",
+      "categoryName": "Bộ kit DIY",
+      "priceVnd": 299000,
+      "compareAtPriceVnd": 340000,
+      "stock": 36,
+      "status": "active",
+      "tag": "Bộ tiết kiệm",
+      "visualTheme": "yellow",
+      "ratingAverage": 5.0,
+      "ratingCount": 52,
+      "featured": false,
+      "shortDescription": "Set 5 cuộn Milk Cotton 125g phối sẵn 5 tông pastel hài hòa: san hô, mint, lavender, vàng bơ và kem sữa.",
+      "descriptionTitle": "Phối màu chuẩn đẹp không cần đắn đo.",
+      "descriptionParagraphs": [
+        "Tiết kiệm hơn so với mua lẻ từng cuộn, tặng kèm sổ tay 5 chart móc hoa và thú bông mini."
+      ],
+      "recommendedUses": [
+        "Chăn granny square",
+        "Set thú bông gia đình"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Tiết kiệm 41.000đ so với mua lẻ",
+        "Kèm sổ chart móc PDF + bản in"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "KIT-015"
+        },
+        {
+          "label": "Quy cách",
+          "value": "5 cuộn × 125g"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "KIT-015-PASTEL5",
+          "color": "5 màu Pastel",
+          "colorHex": "#f8dc82",
+          "material": "60% Cotton, 40% Acrylic",
+          "weightOrSize": "625g (5 cuộn)",
+          "priceVnd": 299000,
+          "stock": 36
+        }
+      ],
+      "productType": "kit",
+      "attributes": {
+        "difficulty_level": "Người mới",
+        "includes_chart_pdf": true,
+        "estimated_hours": 3
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+    },
+    {
+      "code": "DC-009",
+      "slug": "bo-kim-moc-co-ban",
+      "name": "Bộ kim móc cơ bản",
+      "categorySlug": "dung-cu",
+      "categoryName": "Dụng cụ",
+      "priceVnd": 129000,
+      "stock": 70,
+      "status": "active",
+      "tag": "Cần cho dự án",
+      "visualTheme": "cream",
+      "ratingAverage": 4.7,
+      "ratingCount": 81,
+      "featured": false,
+      "shortDescription": "Set 5 kim móc thông dụng nhất (2.5mm – 4.5mm) kèm kim khâu len và thước đo cho người mới nhập môn.",
+      "descriptionTitle": "Gọn nhẹ, vừa vặn để bắt đầu.",
+      "descriptionParagraphs": [
+        "Lựa chọn kinh tế và đầy đủ nhất trước khi bạn nâng cấp lên các dòng kim chuyên nghiệp."
+      ],
+      "recommendedUses": [
+        "Học mũi móc cơ bản",
+        "Mang theo khi đi du lịch"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Bao gồm 5 size kim phổ biến nhất"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "DC-009"
+        },
+        {
+          "label": "Số lượng",
+          "value": "5 kim móc + phụ kiện"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "DC-009-BASIC",
+          "color": "Kem gỗ",
+          "colorHex": "#ead9c8",
+          "material": "Hợp kim nhôm",
+          "weightOrSize": "Bộ 5 kim",
+          "priceVnd": 129000,
+          "stock": 70
+        }
+      ],
+      "productType": "tool",
+      "attributes": {
+        "material": "Nhôm anodized & tay cầm silicone",
+        "hook_size_mm": "2.0mm - 6.0mm",
+        "ergonomic_grip": true
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/tools-crochet-hooks.jpg"
+    },
+    {
+      "code": "KIT-016",
+      "slug": "bo-kit-moc-gau-bo",
+      "name": "Bộ kit móc Gấu Bơ",
+      "categorySlug": "bo-kit-diy",
+      "categoryName": "Bộ kit DIY",
+      "priceVnd": 185000,
+      "stock": 22,
+      "status": "active",
+      "tag": "Cho người mới",
+      "visualTheme": "coral",
+      "ratingAverage": 4.9,
+      "ratingCount": 44,
+      "featured": false,
+      "shortDescription": "Bộ tự làm móc khóa đôi Gấu Bơ đội mũ quả bơ xanh, có sẵn khoen khóa đồng và video hướng dẫn.",
+      "descriptionTitle": "Làm một cặp gấu nhỏ tặng nhau.",
+      "descriptionParagraphs": [
+        "Một bộ kit đủ nguyên liệu để móc 2 chú gấu mini cao 11cm, rất hợp để làm cùng bạn bè."
+      ],
+      "recommendedUses": [
+        "Móc khóa balo",
+        "Quà kỷ niệm"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Nguyên liệu làm được 2 sản phẩm hoàn chỉnh"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "KIT-016"
+        },
+        {
+          "label": "Thành phẩm",
+          "value": "2 chú gấu × 11cm"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "KIT-016-BEAR",
+          "color": "Nâu bơ xanh",
+          "colorHex": "#bde3d1",
+          "material": "Milk Cotton",
+          "weightOrSize": "Bộ 2 gấu",
+          "priceVnd": 185000,
+          "stock": 22
+        }
+      ],
+      "productType": "kit",
+      "attributes": {
+        "difficulty_level": "Người mới",
+        "includes_chart_pdf": true,
+        "estimated_hours": 3
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/diy-crochet-kit.jpg"
+    },
+    {
+      "code": "HM-023",
+      "slug": "khan-choang-co-len-cuu",
+      "name": "Khăn choàng cổ len cừu Đà Lạt",
+      "categorySlug": "handmade",
+      "categoryName": "Handmade",
+      "priceVnd": 365000,
+      "compareAtPriceVnd": 395000,
+      "stock": 9,
+      "status": "active",
+      "tag": "Độc bản",
+      "visualTheme": "coral",
+      "ratingAverage": 5.0,
+      "ratingCount": 39,
+      "featured": false,
+      "shortDescription": "Khăn đan tay mũi xương cá từ dòng len pha lông cừu mềm ấm, không dặm ngứa khi quàng cổ.",
+      "descriptionTitle": "Hơi ấm dịu dàng cho những ngày se lạnh.",
+      "descriptionParagraphs": [
+        "Được đan thủ công hoàn toàn với độ co giãn tự nhiên, khăn giữ ấm tốt nhưng vẫn thoáng khí."
+      ],
+      "recommendedUses": [
+        "Đi Đà Lạt",
+        "Quà tặng mùa đông"
+      ],
+      "careInstructions": [],
+      "benefits": [
+        "Hộp quà giấy kraft thắt nơ len miễn phí"
+      ],
+      "specifications": [
+        {
+          "label": "Mã sản phẩm",
+          "value": "HM-023"
+        },
+        {
+          "label": "Kích thước",
+          "value": "22 × 165 cm"
+        }
+      ],
+      "variants": [
+        {
+          "sku": "HM-023-CORAL",
+          "color": "Cam đất",
+          "colorHex": "#ec6847",
+          "material": "Wool Blend",
+          "weightOrSize": "22x165cm",
+          "priceVnd": 365000,
+          "stock": 9,
+          "leadTimeOverrideDays": 0
+        }
+      ],
+      "productType": "handmade",
+      "attributes": {
+        "dimensions_cm": "22 × 165 cm",
+        "filling_material": "Bông gòn bi kháng khuẩn loại 1",
+        "crafting_lead_time_days": 4,
+        "allow_customization": true
+      },
+      "recentReviews": [],
+      "imageUrl": "/images/products/handmade-scarf-tulip.jpg"
+    },
+    {
+      "code": "LEN-005",
+      "slug": "len-merino-da-lat-50g",
+      "name": "Len Merino Đà Lạt 50g",
+      "productType": "yarn",
+      "categorySlug": "len-soi",
+      "categoryName": "Len sợi",
+      "priceVnd": 95000,
+      "compareAtPriceVnd": 115000,
+      "stock": 82,
+      "status": "active",
+      "tag": "Cao cấp",
+      "imageUrl": "/images/products/yarn-milk-cotton.jpg",
+      "visualTheme": "cream",
+      "ratingAverage": 4.9,
+      "ratingCount": 64,
+      "featured": true,
+      "shortDescription": "Sợi len lông cừu Merino mềm mịn, giữ ấm nhẹ nhàng, thân thiện với làn da nhạy cảm của trẻ nhỏ.",
+      "descriptionTitle": "Ấm áp tự nhiên, mềm mại từng mũi đan.",
+      "descriptionParagraphs": [
+        "Len Merino Đà Lạt được kéo sợi đều tay, đàn hồi tốt và không gây ngứa khi tiếp xúc trực tiếp với da.",
+        "Rất lý tưởng cho khăn choàng, áo cardigan mùa lạnh và mũ len cho bé."
+      ],
+      "recommendedUses": [
+        "Khăn choàng cổ",
+        "Áo len mùa đông",
+        "Mũ và bao tay em bé"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Giặt nước lạnh",
+          "detail": "Dùng dầu giặt dịu nhẹ cho sợi len tự nhiên."
+        },
+        {
+          "step": "02",
+          "title": "Phơi phẳng",
+          "detail": "Trải trên khăn khô trong bóng râm để giữ phom."
+        }
+      ],
+      "benefits": [
+        "100% lông cừu Merino chải kỹ",
+        "Quản lý chuẩn số lô nhuộm Dye Lot",
+        "Đổi trả miễn phí 7 ngày"
+      ],
+      "specifications": [
+        {
+          "label": "Thành phần",
+          "value": "100% Merino Wool"
+        },
+        {
+          "label": "Trọng lượng",
+          "value": "50g ± 3g"
+        },
+        {
+          "label": "Kim móc gợi ý",
+          "value": "3.0mm - 3.5mm"
+        }
+      ],
+      "attributes": {
+        "fiber_composition": "100% Merino Wool",
+        "yarn_weight": "50g",
+        "recommended_crochet_hook": "3.0mm - 3.5mm"
+      },
+      "variants": [
+        {
+          "sku": "LEN-005-OAT-50",
+          "color": "Kem Yến Mạch",
+          "colorHex": "#efe5d5",
+          "material": "100% Merino Wool",
+          "weightOrSize": "50g",
+          "dyeLot": "DL-2026-M01",
+          "priceVnd": 95000,
+          "stock": 42
+        },
+        {
+          "sku": "LEN-005-TERR-50",
+          "color": "Đất Nung Ấm",
+          "colorHex": "#c96a4b",
+          "material": "100% Merino Wool",
+          "weightOrSize": "50g",
+          "dyeLot": "DL-2026-M04",
+          "priceVnd": 95000,
+          "stock": 40
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "LEN-006",
+      "slug": "len-mohair-to-tam-kem",
+      "name": "Len Mohair Tơ Tằm Kem Sữa",
+      "productType": "yarn",
+      "categorySlug": "len-soi",
+      "categoryName": "Len sợi",
+      "priceVnd": 118000,
+      "compareAtPriceVnd": 135000,
+      "stock": 56,
+      "status": "active",
+      "tag": "Mới về",
+      "imageUrl": "/images/products/yarn-pastel-velvet.jpg",
+      "visualTheme": "purple",
+      "ratingAverage": 5.0,
+      "ratingCount": 38,
+      "featured": false,
+      "shortDescription": "Sợi Mohair pha tơ tằm bồng bềnh như mây, tạo hiệu ứng lông tơ mềm mịn cho khăn choàng và áo khoác mỏng.",
+      "descriptionTitle": "Nhẹ bẫng như sương sớm Đà Lạt.",
+      "descriptionParagraphs": [
+        "Mohair Tơ Tằm có thể đan đơn để tạo chất liệu xuyên thấu thanh lịch hoặc chập đôi cùng Milk Cotton để tăng độ bồng."
+      ],
+      "recommendedUses": [
+        "Áo cardigan mỏng",
+        "Khăn choàng thanh lịch",
+        "Chập sợi cùng len cotton"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Giặt tay nhẹ",
+          "detail": "Không vò mạnh để giữ lớp tơ bồng tự nhiên."
+        }
+      ],
+      "benefits": [
+        "70% Kid Mohair, 30% Silk",
+        "Trọng lượng siêu nhẹ 25g / 210m"
+      ],
+      "specifications": [
+        {
+          "label": "Thành phần",
+          "value": "70% Kid Mohair, 30% Tơ tằm"
+        },
+        {
+          "label": "Trọng lượng",
+          "value": "25g (~210m)"
+        },
+        {
+          "label": "Kim móc gợi ý",
+          "value": "2.5mm - 3.5mm"
+        }
+      ],
+      "attributes": {
+        "fiber_composition": "70% Kid Mohair, 30% Tơ tằm",
+        "yarn_weight": "25g",
+        "recommended_crochet_hook": "2.5mm - 3.5mm"
+      },
+      "variants": [
+        {
+          "sku": "LEN-006-CREAM-25",
+          "color": "Kem Sữa",
+          "colorHex": "#faf4ea",
+          "material": "70% Mohair, 30% Silk",
+          "weightOrSize": "25g",
+          "dyeLot": "DL-2026-S02",
+          "priceVnd": 118000,
+          "stock": 30
+        },
+        {
+          "sku": "LEN-006-ROSE-25",
+          "color": "Hồng Phấn",
+          "colorHex": "#f3c1c6",
+          "material": "70% Mohair, 30% Silk",
+          "weightOrSize": "25g",
+          "dyeLot": "DL-2026-S05",
+          "priceVnd": 118000,
+          "stock": 26
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "HM-024",
+      "slug": "bo-hoa-tulip-len-thu-cong",
+      "name": "Bó hoa Tulip len móc thủ công (5 bông)",
+      "productType": "handmade",
+      "categorySlug": "handmade",
+      "categoryName": "Handmade",
+      "priceVnd": 245000,
+      "compareAtPriceVnd": 280000,
+      "stock": 18,
+      "status": "active",
+      "tag": "Quà tặng hot",
+      "imageUrl": "/images/products/handmade-scarf-tulip.jpg",
+      "visualTheme": "coral",
+      "ratingAverage": 5.0,
+      "ratingCount": 92,
+      "featured": true,
+      "shortDescription": "Bó 5 bông Tulip móc tay từ len Milk Cotton cao cấp, gói giấy kraft kèm nơ ruy băng và tùy chọn thêu tên lên tag.",
+      "descriptionTitle": "Hoa không tàn, gói trọn sự tỉ mỉ thủ công.",
+      "descriptionParagraphs": [
+        "Mỗi cánh hoa được móc chắc tay, có lõi kẽm mềm để bạn dễ dàng uốn dáng tự nhiên khi cắm bình hoặc tặng sinh nhật, tốt nghiệp."
+      ],
+      "recommendedUses": [
+        "Quà tặng sinh nhật",
+        "Quà tốt nghiệp",
+        "Trang trí bàn làm việc"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Phủi bụi nhẹ",
+          "detail": "Dùng cọ mềm hoặc máy sấy gió mát để làm sạch cánh hoa."
+        }
+      ],
+      "benefits": [
+        "Hỗ trợ cá nhân hóa thêu tên & phối màu hoa",
+        "Tặng kèm thiệp viết tay miễn phí"
+      ],
+      "specifications": [
+        {
+          "label": "Kích thước",
+          "value": "Cao 32cm • Bó 5 bông"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Len Milk Cotton & kẽm uốn dẻo"
+        },
+        {
+          "label": "Thời gian chế tác",
+          "value": "2 - 3 ngày"
+        }
+      ],
+      "attributes": {
+        "dimensions_cm": "22 x 14 x 32 cm",
+        "filling_material": "Bông gòn bi kháng khuẩn",
+        "crafting_lead_time_days": 3,
+        "allow_customization": true
+      },
+      "variants": [
+        {
+          "sku": "HM-024-PINK-5",
+          "color": "Hồng Pastel & Kem",
+          "colorHex": "#f4b6c2",
+          "weightOrSize": "Bó 5 bông",
+          "leadTimeOverrideDays": 0,
+          "priceVnd": 245000,
+          "stock": 10
+        },
+        {
+          "sku": "HM-024-SUN-5",
+          "color": "Vàng Nắng & Trắng",
+          "colorHex": "#f6d57a",
+          "weightOrSize": "Bó 5 bông",
+          "leadTimeOverrideDays": 2,
+          "priceVnd": 245000,
+          "stock": 8
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "HM-025",
+      "slug": "mu-beanie-len-cuu-em-be",
+      "name": "Mũ Beanie len cừu tai gấu cho bé",
+      "productType": "handmade",
+      "categorySlug": "handmade",
+      "categoryName": "Handmade",
+      "priceVnd": 195000,
+      "compareAtPriceVnd": 225000,
+      "stock": 12,
+      "status": "active",
+      "tag": "Đặt làm riêng",
+      "imageUrl": "/images/products/handmade-amigurumi-rabbit.jpg",
+      "visualTheme": "cream",
+      "ratingAverage": 4.9,
+      "ratingCount": 47,
+      "featured": false,
+      "shortDescription": "Mũ len tai gấu móc tay từ len Merino mềm dịu cho bé 6–36 tháng, nhận thêu tên bé trực tiếp lên vành mũ.",
+      "descriptionTitle": "Giữ ấm dịu dàng với tên riêng của bé.",
+      "descriptionParagraphs": [
+        "Form mũ co giãn nhẹ, không hằn trán bé, hỗ trợ thêu tên thủ công bằng chỉ cotton nổi bật."
+      ],
+      "recommendedUses": [
+        "Giữ ấm cho bé đi Đà Lạt",
+        "Quà thôi nôi độc bản"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Giặt tay nước mát",
+          "detail": "Giặt nhẹ nhàng với nước giặt em bé."
+        }
+      ],
+      "benefits": [
+        "Nhận thêu tên bé (tối đa 25 ký tự)",
+        "Len mềm không xù, an toàn cho da bé"
+      ],
+      "specifications": [
+        {
+          "label": "Kích thước",
+          "value": "Vòng đầu 44 - 50 cm"
+        },
+        {
+          "label": "Chất liệu",
+          "value": "Len Baby Merino"
+        },
+        {
+          "label": "Thời gian chế tác",
+          "value": "3 ngày"
+        }
+      ],
+      "attributes": {
+        "dimensions_cm": "20 x 18 x 16 cm",
+        "filling_material": "Không độn (len móc dày êm)",
+        "crafting_lead_time_days": 3,
+        "allow_customization": true
+      },
+      "variants": [
+        {
+          "sku": "HM-025-BEIGE-S",
+          "color": "Nâu Sữa",
+          "colorHex": "#d8bfa6",
+          "weightOrSize": "Size S (6-18 tháng)",
+          "leadTimeOverrideDays": 0,
+          "priceVnd": 195000,
+          "stock": 7
+        },
+        {
+          "sku": "HM-025-PINK-M",
+          "color": "Hồng Dâu",
+          "colorHex": "#f1b5bd",
+          "weightOrSize": "Size M (18-36 tháng)",
+          "leadTimeOverrideDays": 3,
+          "priceVnd": 195000,
+          "stock": 5
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "KIT-018",
+      "slug": "bo-kit-moc-tui-tote-hoa-cuc",
+      "name": "Bộ kit tự móc Túi Tote Hoa Cúc",
+      "productType": "kit",
+      "categorySlug": "bo-kit-diy",
+      "categoryName": "Bộ kit DIY",
+      "priceVnd": 215000,
+      "compareAtPriceVnd": 250000,
+      "stock": 34,
+      "status": "active",
+      "tag": "Kèm Video HD",
+      "imageUrl": "/images/products/handmade-daisy-bag.jpg",
+      "visualTheme": "yellow",
+      "ratingAverage": 4.9,
+      "ratingCount": 73,
+      "featured": true,
+      "shortDescription": "Trọn bộ nguyên liệu móc túi tote ô vuông hoa cúc (Granny Square) kèm kim móc, lót vải và video hướng dẫn từng mũi.",
+      "descriptionTitle": "Tự tay hoàn thiện chiếc túi hoa cúc cuối tuần.",
+      "descriptionParagraphs": [
+        "Bộ kit đã cân định lượng chuẩn 4 cuộn len cotton, 1 kim móc 3.5mm, kim khâu len, đánh dấu mũi và mã QR mở video hướng dẫn tiếng Việt."
+      ],
+      "recommendedUses": [
+        "Thư giãn cuối tuần",
+        "Tự làm quà tặng bạn thân"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Bảo quản khô ráo",
+          "detail": "Giữ chart in và cuộn len trong hộp kraft đi kèm."
+        }
+      ],
+      "benefits": [
+        "Đủ 100% nguyên liệu, không cần mua lẻ",
+        "Có nhóm hỗ trợ giải đáp mũi móc 1-1"
+      ],
+      "specifications": [
+        {
+          "label": "Độ khó",
+          "value": "Người mới / Cơ bản"
+        },
+        {
+          "label": "Thành phẩm",
+          "value": "Túi Tote 28 x 30 cm"
+        },
+        {
+          "label": "Tài liệu",
+          "value": "Chart PDF + Video HD"
+        }
+      ],
+      "attributes": {
+        "difficulty_level": "Người mới",
+        "includes_chart_pdf": true,
+        "estimated_hours": 5
+      },
+      "variants": [
+        {
+          "sku": "KIT-018-CREAM",
+          "color": "Kem & Hoa Cúc Vàng",
+          "colorHex": "#f7ebd2",
+          "weightOrSize": "Bộ đầy đủ",
+          "priceVnd": 215000,
+          "stock": 20
+        },
+        {
+          "sku": "KIT-018-MINT",
+          "color": "Xanh Mint & Trắng",
+          "colorHex": "#c7e9dc",
+          "weightOrSize": "Bộ đầy đủ",
+          "priceVnd": 215000,
+          "stock": 14
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "KIT-019",
+      "slug": "bo-kit-moc-moc-khoa-meo-beo",
+      "name": "Bộ kit móc Móc khóa Mèo Béo (Beginner)",
+      "productType": "kit",
+      "categorySlug": "bo-kit-diy",
+      "categoryName": "Bộ kit DIY",
+      "priceVnd": 129000,
+      "compareAtPriceVnd": 149000,
+      "stock": 45,
+      "status": "active",
+      "tag": "Dễ làm nhất",
+      "imageUrl": "/images/products/diy-crochet-kit.jpg",
+      "visualTheme": "mint",
+      "ratingAverage": 4.8,
+      "ratingCount": 59,
+      "featured": false,
+      "shortDescription": "Bộ kit nhỏ gọn dành cho người mới tập móc Amigurumi trong 2 giờ, đủ len, bông nhồi, mắt thú an toàn và khoen móc khóa.",
+      "descriptionTitle": "Hoàn thành chú mèo đầu tiên chỉ trong một buổi chiều.",
+      "descriptionParagraphs": [
+        "Thiết kế ít mũi giảm/tăng, có video quay cận tay chậm giúp người chưa từng cầm kim móc vẫn làm được ngay."
+      ],
+      "recommendedUses": [
+        "Người mới học đan móc",
+        "Workshop thủ công"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Làm theo video",
+          "detail": "Quét mã QR trên tờ hướng dẫn trong hộp."
+        }
+      ],
+      "benefits": [
+        "Tặng kèm khoen móc khóa đồng thau",
+        "Len dư 20% thoải mái tập móc lại"
+      ],
+      "specifications": [
+        {
+          "label": "Độ khó",
+          "value": "Người mới"
+        },
+        {
+          "label": "Thời gian làm",
+          "value": "~2 giờ"
+        }
+      ],
+      "attributes": {
+        "difficulty_level": "Người mới",
+        "includes_chart_pdf": true,
+        "estimated_hours": 2
+      },
+      "variants": [
+        {
+          "sku": "KIT-019-CALICO",
+          "color": "Mèo Tam Thể",
+          "colorHex": "#f0c99d",
+          "weightOrSize": "Bộ 1 bé mèo",
+          "priceVnd": 129000,
+          "stock": 25
+        },
+        {
+          "sku": "KIT-019-GRAY",
+          "color": "Mèo Xám Khói",
+          "colorHex": "#b8bfc6",
+          "weightOrSize": "Bộ 1 bé mèo",
+          "priceVnd": 129000,
+          "stock": 20
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "DC-011",
+      "slug": "bat-dung-len-go-thong-da-lat",
+      "name": "Bát đựng cuộn len gỗ thông Đà Lạt",
+      "productType": "tool",
+      "categorySlug": "dung-cu",
+      "categoryName": "Dụng cụ",
+      "priceVnd": 265000,
+      "compareAtPriceVnd": 310000,
+      "stock": 22,
+      "status": "active",
+      "tag": "Thủ công gỗ",
+      "imageUrl": "/images/products/tools-yarn-bowl.jpg",
+      "visualTheme": "cream",
+      "ratingAverage": 5.0,
+      "ratingCount": 41,
+      "featured": true,
+      "shortDescription": "Bát đựng len tiện tay từ gỗ thông tự nhiên đánh bóng mịn rãnh xoắn ốc, giúp sợi len tuôn mượt không bị rối hay lăn sàn.",
+      "descriptionTitle": "Góc đan móc gọn gàng, sợi len luôn mượt tay.",
+      "descriptionParagraphs": [
+        "Rãnh xoắn ốc được chà nhám thủ công kỹ lưỡng để không làm xước sợi len mảnh như Mohair hay Cotton."
+      ],
+      "recommendedUses": [
+        "Giữ cuộn len cố định khi móc",
+        "Trang trí bàn học/xưởng handmade"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Lau khăn khô",
+          "detail": "Tránh ngâm nước để giữ vân gỗ tự nhiên bền đẹp."
+        }
+      ],
+      "benefits": [
+        "Gỗ thông nguyên khối sơn dầu tự nhiên an toàn",
+        "Vừa cuộn len 50g đến 125g"
+      ],
+      "specifications": [
+        {
+          "label": "Chất liệu",
+          "value": "Gỗ thông tự nhiên Đà Lạt"
+        },
+        {
+          "label": "Kích thước",
+          "value": "Đường kính 15cm × Cao 9cm"
+        }
+      ],
+      "attributes": {
+        "material": "Gỗ thông tự nhiên đánh bóng",
+        "hook_size_mm": "Phù hợp mọi cỡ sợi",
+        "ergonomic_grip": true
+      },
+      "variants": [
+        {
+          "sku": "DC-009-PINE-M",
+          "color": "Gỗ Thông Tự Nhiên",
+          "colorHex": "#d9b487",
+          "weightOrSize": "15 × 9 cm",
+          "priceVnd": 265000,
+          "stock": 14
+        },
+        {
+          "sku": "DC-009-WALNUT-L",
+          "color": "Nâu Óc Chó",
+          "colorHex": "#8a6240",
+          "weightOrSize": "17 × 10 cm",
+          "priceVnd": 295000,
+          "stock": 8
+        }
+      ],
+      "recentReviews": []
+    },
+    {
+      "code": "DC-010",
+      "slug": "bo-keo-bam-va-phu-kien-moc",
+      "name": "Bộ kéo bấm cổ điển & phụ kiện đánh dấu mũi",
+      "productType": "tool",
+      "categorySlug": "dung-cu",
+      "categoryName": "Dụng cụ",
+      "priceVnd": 89000,
+      "compareAtPriceVnd": 105000,
+      "stock": 60,
+      "status": "active",
+      "tag": "Thiết yếu",
+      "imageUrl": "/images/products/tools-yarn-bowl.jpg",
+      "visualTheme": "blue",
+      "ratingAverage": 4.9,
+      "ratingCount": 52,
+      "featured": false,
+      "shortDescription": "Set phụ kiện đan móc gồm kéo bấm thép không gỉ mũi nhọn, 20 ghim đánh dấu mũi pastel, 4 kim khâu len và thước dây mềm.",
+      "descriptionTitle": "Đầy đủ phụ kiện nhỏ gọn trong một hộp thiếc.",
+      "descriptionParagraphs": [
+        "Lưỡi kéo sắc bén cắt gọn sợi cotton không tưa đầu, kèm hộp đựng tiện mang theo mọi nơi."
+      ],
+      "recommendedUses": [
+        "Cắt sợi gọn đẹp",
+        "Đánh dấu vòng móc Amigurumi",
+        "Đo kích thước sản phẩm"
+      ],
+      "careInstructions": [
+        {
+          "step": "01",
+          "title": "Đậy nắp kéo",
+          "detail": "Cất gọn trong hộp thiếc sau khi sử dụng."
+        }
+      ],
+      "benefits": [
+        "Kéo thép không gỉ sắc bền",
+        "Đủ 26 món phụ kiện trong 1 hộp"
+      ],
+      "specifications": [
+        {
+          "label": "Chất liệu",
+          "value": "Thép không gỉ & nhựa ABS pastel"
+        },
+        {
+          "label": "Kích thước",
+          "value": "Hộp 12 × 8 cm"
+        }
+      ],
+      "attributes": {
+        "material": "Thép không gỉ & đồng thau",
+        "hook_size_mm": "Kèm 4 kim khâu 2.0-5.0mm",
+        "ergonomic_grip": true
+      },
+      "variants": [
+        {
+          "sku": "DC-010-BRASS",
+          "color": "Đồng Cổ Điển",
+          "colorHex": "#c59b5f",
+          "weightOrSize": "Set 26 món",
+          "priceVnd": 89000,
+          "stock": 35
+        },
+        {
+          "sku": "DC-010-ROSE",
+          "color": "Vàng Hồng",
+          "colorHex": "#d89a9e",
+          "weightOrSize": "Set 26 món",
+          "priceVnd": 89000,
+          "stock": 25
+        }
+      ],
+      "recentReviews": []
+    }
+  ]
+}

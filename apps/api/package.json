@@ -1,0 +1,39 @@
+{
+  "name": "@handmade/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --configLoader runner",
+    "test:e2e": "vitest run --configLoader runner --config vitest.e2e.config.ts"
+  },
+  "dependencies": {
+    "@handmade/shared-types": "*",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/mongoose": "^11.0.3",
+    "@nestjs/platform-express": "^11.1.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.10",
+    "cassandra-driver": "^4.8.0",
+    "mongoose": "^8.13.0",
+    "neo4j-driver": "^5.28.0",
+    "redis": "^4.7.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typescript": "^5.8.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.1.0",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.3",
+    "vitest": "^3.0.9"
+  }
+}

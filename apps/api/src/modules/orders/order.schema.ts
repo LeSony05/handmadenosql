@@ -1,0 +1,77 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { HydratedDocument } from 'mongoose';
+import type {
+  CartItemSnapshot,
+  CraftingAssignment,
+  OrderStatus,
+  OrderStatusHistoryEntry,
+  PaymentMethod,
+  PaymentStatus,
+  ShippingAddress,
+} from '@handmade/shared-types';
+
+export type OrderDocument = HydratedDocument<Order>;
+
+@Schema({ timestamps: true, collection: 'don_hang' })
+export class Order {
+  @Prop({ type: String, required: true, unique: true, index: true })
+  orderCode!: string;
+
+  @Prop({ type: String, required: false, index: true })
+  userId?: string;
+
+  @Prop({ type: String, required: false })
+  customerEmail?: string;
+
+  @Prop({ type: String, required: true, default: 'PENDING', index: true })
+  status!: OrderStatus;
+
+  @Prop({ type: String, required: true, default: 'COD' })
+  paymentMethod!: PaymentMethod;
+
+  @Prop({ type: String })
+  paymentStatus?: PaymentStatus;
+
+  @Prop({ type: String })
+  paymentTransactionNo?: string;
+
+  @Prop({ type: Object, required: true })
+  shippingAddress!: ShippingAddress;
+
+  @Prop({ type: [Object], required: true })
+  items!: CartItemSnapshot[];
+
+  @Prop({ type: Number, required: true, min: 0 })
+  subtotalVnd!: number;
+
+  @Prop({ type: Number, min: 0 })
+  discountVnd?: number;
+
+  @Prop({ type: String })
+  voucherCode?: string;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  shippingFeeVnd!: number;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  totalVnd!: number;
+
+  @Prop({ type: Boolean, required: true, default: false })
+  inventoryRestored!: boolean;
+
+  @Prop({ type: [Object], default: [] })
+  statusHistory!: OrderStatusHistoryEntry[];
+
+  @Prop({ type: Object, required: false })
+  craftingAssignedTo?: CraftingAssignment;
+
+  @Prop({ type: String })
+  trackingNumber?: string;
+
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export const OrderSchema = SchemaFactory.createForClass(Order);
+OrderSchema.index({ userId: 1, createdAt: -1 });
+OrderSchema.index({ status: 1, createdAt: -1 });

@@ -1,0 +1,524 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  formatVnd,
+  type CraftingAssignment,
+  type OrderAnalyticsResponse,
+  type OrderDetail,
+  type OrderStatus,
+  type ReviewSummary,
+  type UserProfile,
+} from '@handmade/shared-types';
+
+export interface AdminOrdersManagerProps {
+  orders: OrderDetail[];
+  reviews?: ReviewSummary[];
+  users?: UserProfile[];
+  analytics?: OrderAnalyticsResponse | null;
+  onUpdateOrderStatus: (
+    orderCode: string,
+    nextStatus: OrderStatus,
+    extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string },
+  ) => Promise<void> | void;
+  onReplyReview?: (reviewId: string, replyText: string) => Promise<void> | void;
+  onSyncRatings?: () => Promise<void> | void;
+}
+
+const KANBAN_COLUMNS: Array<{
+  status: OrderStatus;
+  title: string;
+  accent: string;
+  nextStatus?: OrderStatus;
+  nextLabel?: string;
+}> = [
+  { status: 'PENDING', title: '1. Chờ xác nhận', accent: '#f59e0b', nextStatus: 'CONFIRMED', nextLabel: 'Xác nhận →' },
+  { status: 'CONFIRMED', title: '2. Đã xác nhận', accent: '#3b82f6', nextStatus: 'CRAFTING', nextLabel: 'Gán thợ móc →' },
+  { status: 'CRAFTING', title: '3. Đang móc len', accent: '#ec6847', nextStatus: 'PACKAGING', nextLabel: 'Chuyển QC →' },
+  { status: 'PACKAGING', title: '4. Kiểm định QC', accent: '#8b5cf6', nextStatus: 'SHIPPING', nextLabel: 'Giao hàng →' },
+  { status: 'SHIPPING', title: '5. Đang vận chuyển', accent: '#0ea5e9', nextStatus: 'COMPLETED', nextLabel: 'Hoàn thành ✓' },
+  { status: 'COMPLETED', title: '6. Hoàn thành', accent: '#16a34a' },
+];
+
+export function AdminOrdersManager({
+  orders,
+  reviews = [],
+  users = [],
+  analytics = null,
+  onUpdateOrderStatus,
+  onReplyReview,
+  onSyncRatings,
+}: AdminOrdersManagerProps) {
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [selectedArtisans, setSelectedArtisans] = useState<Record<string, string>>({});
+  const [completionDates, setCompletionDates] = useState<Record<string, string>>({});
+  const [trackingNumbers, setTrackingNumbers] = useState<Record<string, string>>({});
+  const artisans = users.filter(({ role, status }) => role === 'artisan' && status === 'active');
+
+  function confirmedActions(order: OrderDetail) {
+    if (!order.items.some((item) => item.customOptions && Object.keys(item.customOptions).length)) {
+      return <button type="button" className="mini-btn" onClick={() =>
+        onUpdateOrderStatus(order.orderCode, 'PACKAGING')}>Chuyển đóng gói</button>;
+    }
+    const artisan = artisans.find(({ id }) => id === selectedArtisans[order.orderCode]);
+    return (
+      <div className="field">
+        <label>Thợ phụ trách
+          <select value={artisan?.id ?? ''} onChange={(event) => setSelectedArtisans((current) => ({
+            ...current, [order.orderCode]: event.target.value,
+          }))}>
+            <option value="">Chọn thợ</option>
+            {artisans.map(({ id, fullName }) => <option key={id} value={id}>{fullName}</option>)}
+          </select>
+        </label>
+        <label>Ngày dự kiến
+          <input type="date" value={completionDates[order.orderCode] ?? ''} onChange={(event) =>
+            setCompletionDates((current) => ({ ...current, [order.orderCode]: event.target.value }))} />
+        </label>
+        <button type="button" className="mini-btn" disabled={!artisan} onClick={() => {
+          if (!artisan) return;
+          void onUpdateOrderStatus(order.orderCode, 'CRAFTING', {
+            craftingAssignedTo: {
+              artisanId: artisan.id, artisanName: artisan.fullName,
+              estimatedCompletionDate: completionDates[order.orderCode] || undefined,
+            },
+          });
+        }}>Gán thợ móc</button>
+      </div>
+    );
+  }
+
+  function shippingActions(order: OrderDetail) {
+    const trackingNumber = trackingNumbers[order.orderCode]?.trim() ?? '';
+    return (
+      <div className="field">
+        <label>Mã vận đơn
+          <input value={trackingNumbers[order.orderCode] ?? ''} maxLength={80} onChange={(event) =>
+            setTrackingNumbers((current) => ({ ...current, [order.orderCode]: event.target.value }))} />
+        </label>
+        <button type="button" className="mini-btn" disabled={trackingNumber.length < 3} onClick={() =>
+          onUpdateOrderStatus(order.orderCode, 'SHIPPING', { trackingNumber })}>Giao hàng</button>
+      </div>
+    );
+  }
+
+  const visibleOrders = orders.filter((order) =>
+    statusFilter ? order.status === statusFilter : true,
+  );
+
+  return (
+    <div style={{ display: 'grid', gap: '24px' }}>
+      <section className="admin-card">
+        <div className="admin-card-head">
+          <h2>Quản lý đơn hàng COD ({visibleOrders.length})</h2>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={viewMode === 'table' ? 'btn btn-primary' : 'mini-btn'}
+              onClick={() => setViewMode('table')}
+            >
+              Dạng bảng
+            </button>
+            <button
+              type="button"
+              className={viewMode === 'kanban' ? 'btn btn-primary' : 'mini-btn'}
+              onClick={() => setViewMode('kanban')}
+            >
+              Kanban Xưởng (7 trạng thái)
+            </button>
+            <select
+              className="admin-search"
+              aria-label="Lọc trạng thái đơn hàng"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{ width: '210px' }}
+            >
+            <option value="">Tất cả trạng thái</option>
+            <option value="PENDING">PENDING (Chờ xác nhận)</option>
+            <option value="CONFIRMED">CONFIRMED (Đã xác nhận)</option>
+            <option value="CRAFTING">CRAFTING (Thợ đang móc)</option>
+            <option value="PACKAGING">PACKAGING (QC &amp; Đóng gói)</option>
+            <option value="SHIPPING">SHIPPING (Đang giao)</option>
+            <option value="COMPLETED">COMPLETED (Hoàn thành)</option>
+              <option value="CANCELLED">CANCELLED (Đã hủy)</option>
+            </select>
+          </div>
+        </div>
+
+        {viewMode === 'kanban' ? (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(6, minmax(230px, 1fr))',
+              gap: '12px',
+              padding: '0 20px 20px',
+              overflowX: 'auto',
+            }}
+          >
+            {KANBAN_COLUMNS.map((col) => {
+              const colOrders = visibleOrders.filter((o) => o.status === col.status);
+              return (
+                <div
+                  key={col.status}
+                  style={{
+                    background: '#f8fafc',
+                    borderRadius: '14px',
+                    border: '1px solid var(--line)',
+                    borderTop: `4px solid ${col.accent}`,
+                    padding: '12px',
+                    display: 'grid',
+                    gap: '10px',
+                    alignContent: 'start',
+                    minHeight: '260px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '.88rem' }}>{col.title}</strong>
+                    <span className="status done">{colOrders.length}</span>
+                  </div>
+                  {colOrders.length === 0 ? (
+                    <span className="muted" style={{ fontSize: '.78rem' }}>
+                      Trống
+                    </span>
+                  ) : (
+                    colOrders.map((order) => {
+                      const customItems = order.items.filter(
+                        (it) => it.customOptions && Object.values(it.customOptions).some(Boolean),
+                      );
+                      return (
+                        <article
+                          key={order.orderCode}
+                          style={{
+                            background: '#fff',
+                            borderRadius: '12px',
+                            border: '1px solid var(--line)',
+                            padding: '10px 12px',
+                            display: 'grid',
+                            gap: '6px',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
+                            <strong style={{ fontSize: '.84rem' }}>{order.orderCode}</strong>
+                            <span style={{ fontSize: '.74rem', fontWeight: 700, color: '#1b365d' }}>
+                              {order.paymentMethod}
+                            </span>
+                          </div>
+                          <div className="muted" style={{ fontSize: '.8rem' }}>
+                            {order.shippingAddress.recipientName} • {order.shippingAddress.city}
+                          </div>
+                          <div className="money" style={{ fontWeight: 800, fontSize: '.9rem' }}>
+                            {formatVnd(order.totalVnd)}
+                          </div>
+                          {order.craftingAssignedTo ? (
+                            <div
+                              style={{
+                                fontSize: '.75rem',
+                                padding: '4px 8px',
+                                borderRadius: '8px',
+                                background: '#fff7ed',
+                                color: '#9a3412',
+                              }}
+                            >
+                              Thợ phụ trách: <strong>{order.craftingAssignedTo.artisanName}</strong>
+                            </div>
+                          ) : null}
+                          {customItems.length > 0 ? (
+                            <div
+                              style={{
+                                fontSize: '.74rem',
+                                padding: '4px 8px',
+                                borderRadius: '8px',
+                                background: '#f0f5ff',
+                                color: '#1e3a8a',
+                              }}
+                            >
+                              Cá nhân hóa:{' '}
+                              {customItems
+                                .map((it) => it.customOptions?.engravedName || it.customOptions?.note)
+                                .filter(Boolean)
+                                .join(', ')}
+                            </div>
+                          ) : null}
+                          {order.status === 'CONFIRMED' ? confirmedActions(order) : order.status === 'PACKAGING'
+                            ? shippingActions(order) : col.nextStatus &&
+                            !(order.status === 'PENDING' && order.paymentMethod === 'VNPAY_QR') ? (
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              style={{ width: '100%', marginTop: '2px' }}
+                              onClick={() =>
+                                onUpdateOrderStatus(
+                                  order.orderCode,
+                                  col.nextStatus!,
+                                )
+                              }
+                            >
+                              {col.nextLabel}
+                            </button>
+                          ) : null}
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Mã đơn</th>
+                <th>Khách hàng</th>
+                <th>Tổng tiền</th>
+                <th>Thanh toán</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleOrders.map((order) => (
+                <tr key={order.orderCode}>
+                  <td>
+                    <strong>{order.orderCode}</strong>
+                  </td>
+                  <td>
+                    {order.shippingAddress.recipientName} • {order.shippingAddress.city}
+                  </td>
+                  <td className="money">{formatVnd(order.totalVnd)}</td>
+                  <td>{order.paymentMethod}</td>
+                  <td>
+                    <span
+                      className={`status ${
+                        order.status === 'PENDING' ? 'pending' : 'done'
+                      }`}
+                    >
+                      {order.status}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="table-actions">
+                      {order.status === 'PENDING' ? (
+                        <>
+                          {order.paymentMethod === 'COD' && <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => onUpdateOrderStatus(order.orderCode, 'CONFIRMED')}
+                          >
+                            Xác nhận đơn
+                          </button>}
+                          {(order.paymentMethod === 'COD' || order.paymentStatus === 'FAILED') && <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => onUpdateOrderStatus(order.orderCode, 'CANCELLED')}
+                          >
+                            Hủy &amp; Hoàn kho
+                          </button>}
+                        </>
+                      ) : null}
+                      {order.status === 'CONFIRMED' ? confirmedActions(order) : null}
+                      {order.status === 'CRAFTING' ? (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() =>
+                            onUpdateOrderStatus(order.orderCode, 'PACKAGING', {
+                              note: 'Hoàn tất chế tác, chuyển QC & đóng hộp',
+                            })
+                          }
+                        >
+                          Đóng gói (QC)
+                        </button>
+                      ) : null}
+                      {order.status === 'PACKAGING' ? (
+                        shippingActions(order)
+                      ) : null}
+                      {order.status === 'SHIPPING' ? (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() =>
+                            onUpdateOrderStatus(order.orderCode, 'COMPLETED', {
+                              note: 'Giao thành công tới khách hàng',
+                            })
+                          }
+                        >
+                          Hoàn thành
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        )}
+      </section>
+
+      {analytics ? (
+        <section className="admin-card">
+          <div className="admin-card-head">
+            <h2>Báo cáo Aggregation Pipeline (MongoDB Chương 4)</h2>
+            {onSyncRatings ? (
+              <button type="button" className="mini-btn" onClick={() => void onSyncRatings()}>
+                Đồng bộ Rating ($merge)
+              </button>
+            ) : null}
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: '16px',
+            }}
+          >
+            <div>
+              <h3 style={{ fontSize: '.95rem', marginBottom: '8px' }}>1. Doanh thu &amp; AOV theo tháng</h3>
+              {analytics.monthlyRevenue.length === 0 ? (
+                <p className="muted">Chưa có dữ liệu doanh thu.</p>
+              ) : (
+                <ul style={{ paddingLeft: '18px', fontSize: '.86rem' }}>
+                  {analytics.monthlyRevenue.map((row) => (
+                    <li key={row.month}>
+                      <strong>{row.month}</strong>: {formatVnd(row.totalRevenueVnd)} ({row.totalOrders} đơn • AOV{' '}
+                      {formatVnd(row.averageOrderValueVnd)})
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h3 style={{ fontSize: '.95rem', marginBottom: '8px' }}>2. Top 5 cuộn len bán chạy</h3>
+              {analytics.topYarns.length === 0 ? (
+                <p className="muted">Chưa có đơn hàng nhóm len.</p>
+              ) : (
+                <ul style={{ paddingLeft: '18px', fontSize: '.86rem' }}>
+                  {analytics.topYarns.map((row) => (
+                    <li key={row.sku}>
+                      <strong>{row.productName}</strong> ({row.sku}): {row.totalQuantitySold} cuộn •{' '}
+                      {formatVnd(row.totalSalesValueVnd)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h3 style={{ fontSize: '.95rem', marginBottom: '8px' }}>3. Tỷ lệ đơn Custom vs Mua sẵn ($facet)</h3>
+              {analytics.customOrderRatio.length === 0 ? (
+                <p className="muted">Chưa có dữ liệu phân loại đơn.</p>
+              ) : (
+                <ul style={{ paddingLeft: '18px', fontSize: '.86rem' }}>
+                  {analytics.customOrderRatio.map((row) => (
+                    <li key={row.orderType}>
+                      <strong>{row.orderType}</strong>: {row.orderCount} đơn ({row.percentageOfOrders}%) •{' '}
+                      {formatVnd(row.totalRevenueVnd)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {reviews.length > 0 ? (
+        <section className="admin-card">
+          <div className="admin-card-head">
+            <h2>Quản lý đánh giá sản phẩm ({reviews.length})</h2>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Khách hàng</th>
+                  <th>Sản phẩm</th>
+                  <th>Số sao</th>
+                  <th>Nội dung</th>
+                  <th>Phản hồi của tiệm</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reviews.map((review) => (
+                  <tr key={review.id}>
+                    <td>
+                      <strong>{review.authorName}</strong>
+                    </td>
+                    <td>{review.productName}</td>
+                    <td>{'★'.repeat(review.rating)}</td>
+                    <td>{review.comment}</td>
+                    <td>
+                      {review.reply ? (
+                        <span>{review.reply}</span>
+                      ) : onReplyReview ? (
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <input
+                            aria-label={`Phản hồi đánh giá ${review.id}`}
+                            placeholder="Cảm ơn bạn..."
+                            value={replyDrafts[review.id] ?? ''}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({
+                                ...prev,
+                                [review.id]: e.target.value,
+                              }))
+                            }
+                            style={{ padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--line)' }}
+                          />
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() =>
+                              onReplyReview(review.id, replyDrafts[review.id] ?? 'Cảm ơn bạn!')
+                            }
+                          >
+                            Gửi
+                          </button>
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {users.length > 0 ? (
+        <section className="admin-card">
+          <div className="admin-card-head">
+            <h2>Tài khoản người dùng ({users.length})</h2>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Họ và tên</th>
+                  <th>Email</th>
+                  <th>Vai trò</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.id}>
+                    <td>
+                      <strong>{user.fullName}</strong>
+                    </td>
+                    <td>{user.email}</td>
+                    <td>{user.role}</td>
+                    <td>{user.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

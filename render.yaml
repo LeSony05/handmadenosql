@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: may-va-len-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci && npm run build --workspace @handmade/shared-types && npm run build --workspace @handmade/api
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: NEO4J_URI
+        sync: false
+      - key: NEO4J_USERNAME
+        sync: false
+      - key: NEO4J_PASSWORD
+        sync: false
+      - key: CASSANDRA_CONTACT_POINTS
+        sync: false
+      - key: CASSANDRA_LOCAL_DATACENTER
+        value: datacenter1

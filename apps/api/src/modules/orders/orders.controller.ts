@@ -1,0 +1,131 @@
+import {
+  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Inject, Ip, NotFoundException,
+  Param, Patch, Post, Query, ServiceUnavailableException,
+} from '@nestjs/common';
+import { AuthService, type JwtClaims } from '../auth/auth.service.js';
+import { OrdersService } from './orders.service.js';
+import { VnpayService } from './vnpay.service.js';
+
+@Controller('orders')
+export class OrdersController {
+  constructor(
+    @Inject(OrdersService) private readonly ordersService: OrdersService,
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(VnpayService) private readonly vnpay: VnpayService,
+  ) {}
+
+  private async orderForActor(codeOrId: string, actor: JwtClaims) {
+    const order = await this.ordersService.getOrder(codeOrId);
+    if (
+      actor.role === 'admin' ||
+      (actor.role === 'customer' && order.userId === actor.sub) ||
+      (actor.role === 'artisan' && order.craftingAssignedTo?.artisanId === actor.sub)
+    ) return order;
+    throw new NotFoundException('Không tìm thấy đơn hàng');
+  }
+
+  @Get()
+  async listOrders(@Headers('authorization') authorization?: string, @Query('userId') userId?: string) {
+    const actor = this.auth.authenticate(authorization);
+    if (actor.role === 'artisan') return this.ordersService.listArtisanOrders(actor.sub);
+    return this.ordersService.listOrders(actor.role === 'admin' ? userId : actor.sub);
+  }
+
+  @Get('analytics')
+  async getAnalytics(
+    @Headers('authorization') authorization?: string,
+    @Query('year') rawYear?: string, @Query('quarter') rawQuarter?: string,
+  ) {
+    this.auth.authenticate(authorization, 'admin');
+    if (rawYear !== undefined && !/^20\d{2}$/.test(rawYear) ||
+      rawQuarter !== undefined && !/^[1-4]$/.test(rawQuarter)) {
+      throw new BadRequestException('Năm hoặc quý không hợp lệ');
+    }
+    return this.ordersService.getAnalytics(rawYear ? Number(rawYear) : undefined, rawQuarter ? Number(rawQuarter) : undefined);
+  }
+
+  @Get('payment-methods')
+  getPaymentMethods() {
+    return { vnpaySandbox: this.vnpay.isAvailable() };
+  }
+
+  @Get('vnpay/ipn')
+  async handleVnpayIpn(@Query() query: Record<string, unknown>) {
+    const notification = this.vnpay.verifyNotification(query);
+    let code = '97';
+    if (notification) {
+      try {
+        code = await this.ordersService.recordVnpayPayment(
+          notification.id, notification.amount, notification.transactionNo, notification.successful,
+        );
+      } catch {
+        code = '99';
+      }
+    }
+    const messages: Record<string, string> = {
+      '00': 'Confirm Success', '01': 'Order not found', '02': 'Order already confirmed',
+      '04': 'Invalid amount', '97': 'Invalid signature', '99': 'Unknown error',
+    };
+    return { RspCode: code, Message: messages[code] };
+  }
+
+  @Get(':codeOrId/tracking')
+  async getOrderTracking(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
+    await this.orderForActor(codeOrId, this.auth.authenticate(authorization));
+    return this.ordersService.getOrderTracking(codeOrId);
+  }
+
+  @Get(':codeOrId')
+  async getOrder(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
+    return this.orderForActor(codeOrId, this.auth.authenticate(authorization));
+  }
+
+  @Post(['', 'checkout'])
+  async placeOrder(
+    @Body() body: Record<string, unknown>, @Ip() ip: string, @Headers('authorization') authorization?: string,
+  ) {
+    const actor = this.auth.authenticate(authorization, 'customer');
+    if (body?.paymentMethod === 'VNPAY_QR' && !this.vnpay.isAvailable()) {
+      throw new ServiceUnavailableException('VNPAY Sandbox chưa được cấu hình');
+    }
+    const order = await this.ordersService.placeOrder({ ...body, userId: actor.sub, customerEmail: actor.email });
+    return order.paymentMethod === 'VNPAY_QR' ? { ...order, paymentUrl: this.vnpay.checkoutUrl(order, ip) } : order;
+  }
+
+  @Post(':codeOrId/cancel')
+  async cancelOrder(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
+    const actor = this.auth.authenticate(authorization, 'customer', 'admin');
+    await this.orderForActor(codeOrId, actor);
+    return this.ordersService.cancelOrder(codeOrId);
+  }
+
+  @Patch(':codeOrId/status')
+  async updateOrderStatus(
+    @Param('codeOrId') codeOrId: string,
+    @Body() body: Record<string, unknown>,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const actor = this.auth.authenticate(authorization, 'admin', 'artisan');
+    await this.orderForActor(codeOrId, actor);
+    if (actor.role === 'artisan' && (body?.status !== 'PACKAGING' || body.craftingAssignedTo)) {
+      throw new ForbiddenException('Thợ chỉ được bàn giao đơn được giao sang đóng gói');
+    }
+    if (body?.status === 'CRAFTING' && body.craftingAssignedTo) {
+      const assignment = body.craftingAssignedTo as { artisanId?: unknown };
+      if (typeof assignment.artisanId !== 'string') throw new ForbiddenException('Cần chọn thợ thủ công');
+      body = { ...body, craftingAssignedTo: {
+        ...assignment, artisanName: await this.auth.getArtisanName(assignment.artisanId),
+      } };
+    }
+    return this.ordersService.updateOrderStatus(codeOrId, body, `${actor.role}:${actor.sub}`);
+  }
+
+  @Patch(':codeOrId/crafting-progress')
+  async updateCraftingProgress(
+    @Param('codeOrId') codeOrId: string, @Body() body: unknown, @Headers('authorization') authorization?: string,
+  ) {
+    const actor = this.auth.authenticate(authorization, 'admin', 'artisan');
+    const order = await this.orderForActor(codeOrId, actor);
+    return this.ordersService.updateCraftingProgress(order.id, body, `${actor.role}:${actor.sub}`);
+  }
+}

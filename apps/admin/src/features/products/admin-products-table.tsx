@@ -1,0 +1,191 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { formatVnd, type ProductSummary } from '@handmade/shared-types';
+
+export interface AdminProductsTableProps {
+  products: ProductSummary[];
+  onEdit: (product: ProductSummary) => void;
+  onDelete: (product: ProductSummary) => void;
+  pageSize?: number;
+}
+
+export function AdminProductsTable({
+  products,
+  onEdit,
+  onDelete,
+  pageSize = 8,
+}: AdminProductsTableProps) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((product) => {
+      if (categoryFilter && product.categorySlug !== categoryFilter) {
+        return false;
+      }
+      if (searchTerm.trim()) {
+        const needle = searchTerm.trim().toLowerCase();
+        const inName = product.name.toLowerCase().includes(needle);
+        const inCode = product.code.toLowerCase().includes(needle);
+        if (!inName && !inCode) return false;
+      }
+      return true;
+    });
+  }, [products, searchTerm, categoryFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedProducts = filteredProducts.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  return (
+    <div>
+      <div className="admin-toolbar">
+        <input
+          className="admin-search"
+          type="search"
+          placeholder="Tìm theo tên hoặc mã sản phẩm"
+          aria-label="Tìm sản phẩm"
+          value={searchTerm}
+          onChange={(event) => {
+            setSearchTerm(event.target.value);
+            setPage(1);
+          }}
+        />
+        <select
+          className="admin-search"
+          aria-label="Lọc danh mục"
+          value={categoryFilter}
+          onChange={(event) => {
+            setCategoryFilter(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Tất cả danh mục</option>
+          <option value="len-soi">Len sợi</option>
+          <option value="bo-kit-diy">Bộ kit DIY</option>
+          <option value="handmade">Handmade</option>
+          <option value="dung-cu">Dụng cụ</option>
+        </select>
+      </div>
+
+      {filteredProducts.length === 0 ? (
+        <div
+          className="admin-card"
+          role="status"
+          aria-label="Chưa có sản phẩm nào"
+          style={{ textAlign: 'center', padding: '42px 24px' }}
+        >
+          <h3>Chưa có sản phẩm nào</h3>
+          <p className="muted">
+            Hãy thêm sản phẩm mới hoặc điều chỉnh bộ lọc tìm kiếm của bạn.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Sản phẩm</th>
+                  <th>Mã</th>
+                  <th>Danh mục</th>
+                  <th>Giá</th>
+                  <th>Tồn kho</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedProducts.map((product) => {
+                  const isLowStock = product.stock <= 5;
+                  const isConfirming = confirmDeleteId === product.id;
+
+                  return (
+                    <tr key={product.id}>
+                      <td>
+                        <div className="table-product">
+                          <span className="table-thumb">🧶</span>
+                          <strong>{product.name}</strong>
+                        </div>
+                      </td>
+                      <td>{product.code}</td>
+                      <td>{product.categoryName}</td>
+                      <td className="money">{formatVnd(product.priceVnd)}</td>
+                      <td>{product.stock}</td>
+                      <td>
+                        <span className={`status ${isLowStock ? 'pending' : 'done'}`}>
+                          {isLowStock ? 'Sắp hết' : 'Đang bán'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => onEdit(product)}
+                          >
+                            Sửa
+                          </button>
+                          {isConfirming ? (
+                            <>
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                style={{
+                                  borderColor: 'var(--danger)',
+                                  color: 'var(--danger)',
+                                  fontWeight: 700,
+                                }}
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  onDelete(product);
+                                }}
+                              >
+                                Xác nhận xóa
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                Hủy
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              onClick={() => setConfirmDeleteId(product.id)}
+                            >
+                              Xóa
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="pagination">
+            {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
+              <button
+                key={pageNumber}
+                type="button"
+                className={pageNumber === safePage ? 'active' : ''}
+                onClick={() => setPage(pageNumber)}
+              >
+                {pageNumber}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
