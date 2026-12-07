@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { formatVnd } from '@handmade/shared-types';
+import { formatVnd, type VisualTheme } from '@handmade/shared-types';
 import { getGuestSessionId, getMemberSession, memberFetch } from '@/features/commerce/storefront-session';
+import { renderProductArtwork } from '@/features/catalog/product-card';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -37,6 +38,13 @@ function formatCountdown(totalSeconds: number): string {
   const m = String(Math.floor((safe % 3600) / 60)).padStart(2, '0');
   const s = String(safe % 60).padStart(2, '0');
   return `${h}:${m}:${s}`;
+}
+
+function fallbackTheme(categoryName: string): VisualTheme {
+  if (categoryName === 'Bộ kit DIY') return 'mint';
+  if (categoryName === 'Dụng cụ') return 'purple';
+  if (categoryName === 'Handmade') return 'yellow';
+  return 'coral';
 }
 
 function getActorInfo() {
@@ -193,14 +201,14 @@ export function FlashSaleLeaderboard() {
                   className="surface"
                   style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
                 >
-                  <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#f5f0ea' }}>
+                  <div style={{ position: 'relative', aspectRatio: '4 / 3', background: '#f5f0ea', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                     {deal.imageUrl ? (
                       <img
                         src={deal.imageUrl}
                         alt={deal.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
-                    ) : null}
+                    ) : renderProductArtwork(fallbackTheme(deal.categoryName))}
                     <span
                       style={{
                         position: 'absolute',

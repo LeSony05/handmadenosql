@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { AuthSession } from '@handmade/shared-types';
+import { saveAdminSession } from './admin-session';
 
 const api = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
 
@@ -28,6 +29,7 @@ export function StaffLogin({ allowArtisan = false, onLogin }: {
       if (session.user.role !== 'admin' && !(allowArtisan && session.user.role === 'artisan')) {
         throw new Error(allowArtisan ? 'Cần tài khoản quản trị hoặc thợ thủ công.' : 'Cần tài khoản quản trị.');
       }
+      saveAdminSession(session);
       onLogin(session);
     } catch (reason) {
       setError((reason as Error).message);

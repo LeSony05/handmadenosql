@@ -10,7 +10,7 @@ const VISUAL_CLASS_MAP: Record<VisualTheme, string> = {
   blue: 'visual-blue',
 };
 
-function renderProductArtwork(visualTheme: VisualTheme) {
+export function renderProductArtwork(visualTheme: VisualTheme) {
   if (visualTheme === 'mint') {
     return (
       <svg className="product-svg" viewBox="0 0 220 230" aria-hidden="true">

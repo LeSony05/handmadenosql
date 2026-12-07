@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </span>
           <span className="desktop-only" aria-hidden="true">•</span>
           <span className="desktop-only">
-            Nhập mã <strong>MAYLEN10</strong> giảm 10% • Cam kết đồng bộ mã lô nhuộm (Dye Lot)
+            Nhập mã <strong style={{ marginInline: '4px' }}>MAYLEN10</strong> giảm 10% • Cam kết đồng bộ mã lô nhuộm
           </span>
         </div>
 
@@ -65,7 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </svg>
                 Tài khoản
               </a>
-              <a className="btn btn-primary btn-sm" href="/cart">
+              <a className="btn btn-primary btn-sm" href="/cart" aria-label="Giỏ hàng">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="9" cy="20" r="1.5" />
                   <circle cx="18" cy="20" r="1.5" />
@@ -125,7 +125,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             <div className="footer-bottom">
               <span>© 2026 Mây &amp; Len — Nhóm 26 HUIT.</span>
-              <span>Polyglot NoSQL: MongoDB • Redis • Cassandra • Neo4j</span>
+              <span>Len sợi &amp; quà tặng thủ công từ Đà Lạt</span>
             </div>
           </div>
         </footer>

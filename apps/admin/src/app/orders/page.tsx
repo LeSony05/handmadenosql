@@ -14,6 +14,7 @@ import type {
 } from '@handmade/shared-types';
 import { AdminOrdersManager } from '@/features/orders/admin-orders-manager';
 import { StaffLogin } from '@/features/staff-login';
+import { useStaffSession } from '@/features/use-staff-session';
 
 const DEFAULT_API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -24,7 +25,7 @@ export default function AdminOrdersPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [analytics, setAnalytics] = useState<OrderAnalyticsResponse | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [session, setSession, sessionReady] = useStaffSession(true);
   const headers = session ? { Authorization: `Bearer ${session.accessToken}` } : undefined;
 
   async function refreshAll() {
@@ -298,7 +299,8 @@ export default function AdminOrdersPage() {
           ))}
         </section>
       )}
-      {!session && <StaffLogin allowArtisan onLogin={setSession} />}
+      {!sessionReady && <div className="admin-card" role="status">Đang khôi phục phiên quản trị...</div>}
+      {sessionReady && !session && <StaffLogin allowArtisan onLogin={setSession} />}
     </div>
   );
 }

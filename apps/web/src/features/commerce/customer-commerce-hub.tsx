@@ -548,8 +548,8 @@ export function CustomerCommerceHub({
     <div className="container section">
       <div className="section-head">
         <div>
-          <span className="eyebrow">Trải nghiệm đa cơ sở dữ liệu NoSQL</span>
-          <h1>Giỏ hàng Redis • Thanh toán COD • Đơn hàng &amp; Gợi ý Neo4j</h1>
+          <span className="eyebrow">Mua sắm tại Mây &amp; Len</span>
+          <h1>Giỏ hàng &amp; thanh toán</h1>
         </div>
       </div>
 
@@ -577,12 +577,9 @@ export function CustomerCommerceHub({
           marginBottom: '32px',
         }}
       >
-        <section className="surface" style={{ padding: '24px' }} aria-label="Giỏ hàng Redis">
-          <span className="eyebrow">Redis Key-Value Store (TTL)</span>
+        <section className="surface" style={{ padding: '24px' }} aria-label="Giỏ hàng">
+          <span className="eyebrow">Sản phẩm đã chọn</span>
           <h2>Giỏ hàng của bạn</h2>
-          <p className="muted" style={{ fontSize: '.86rem' }}>
-            Redis Key: <code>{cart.redisKey}</code> • TTL còn lại: <strong>{cart.ttlSeconds}s</strong>
-          </p>
           {cart.items.length === 0 && <p>Giỏ hàng đang trống.</p>}
           {cart.items.map((item) => (
             <div
@@ -602,7 +599,7 @@ export function CustomerCommerceHub({
                 </div>
                 {item.customOptions ? (
                   <div style={{ fontSize: '.78rem', color: '#1e654f', marginTop: '2px' }}>
-                    Custom:{' '}
+                    Cá nhân hóa:{' '}
                     {[
                       item.customOptions.engravedName
                         ? `Thêu "${item.customOptions.engravedName}"`
@@ -629,18 +626,19 @@ export function CustomerCommerceHub({
               <strong className="money">{formatVnd(item.lineTotalVnd)}</strong>
             </div>
           ))}
-          <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between' }}>
-            <span>Tổng thanh toán (kèm phí ship):</span>
-            <strong className="money">{formatVnd(cart.totalVnd)}</strong>
+          <div style={{ marginTop: '14px', display: 'grid', gap: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Tạm tính</span><strong className="money">{formatVnd(cart.subtotalVnd)}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Phí giao hàng dự kiến</span><strong className="money">{formatVnd(cart.shippingFeeVnd)}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: '8px' }}><span>Tổng dự kiến</span><strong className="money">{formatVnd(cart.totalVnd)}</strong></div>
           </div>
         </section>
 
-        <section className="surface" style={{ padding: '24px' }} aria-label="Tài khoản JWT">
-          <span className="eyebrow">Xác thực JWT &amp; Gộp giỏ Redis</span>
+        <section className="surface" style={{ padding: '24px' }} aria-label="Tài khoản">
+          <span className="eyebrow">Tài khoản thành viên</span>
           <h2>{session ? `Xin chào, ${session.user.fullName}` : registering ? 'Đăng ký thành viên' : 'Đăng nhập thành viên'}</h2>
           {session ? (
             <div className="muted">
-              Email: <strong>{session.user.email}</strong> • Quyền: <strong>{session.user.role}</strong>
+              Email: <strong>{session.user.email}</strong>
               {session.user.emailVerified === false ? <div role="status">Email chưa xác minh. Kiểm tra hộp thư hoặc
                 <button type="button" className="btn btn-outline" onClick={async () => {
                   const response = await fetch(`${DEFAULT_API_BASE}/auth/resend-verification`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: session.user.email }) });
@@ -693,9 +691,9 @@ export function CustomerCommerceHub({
           marginBottom: '32px',
         }}
       >
-        <section className="surface" style={{ padding: '24px' }} aria-label="Thanh toán COD">
-          <span className="eyebrow">MongoDB Atomic Stock Reservation</span>
-          <h2>Thanh toán khi nhận hàng (COD)</h2>
+        <section className="surface" style={{ padding: '24px' }} aria-label="Thanh toán">
+          <span className="eyebrow">Thông tin giao hàng</span>
+          <h2>Hoàn tất đơn hàng</h2>
           <form onSubmit={handleCheckoutSubmit} style={{ display: 'grid', gap: '12px' }}>
             {session && addresses.length > 0 && (
               <div>
@@ -800,8 +798,11 @@ export function CustomerCommerceHub({
               </select>
             </label>}
             <p className="muted" style={{ margin: 0 }}>
-              Báo giá từ API sẽ xác nhận giá và tồn kho mới nhất trước khi đặt.
+              Tổng tiền và tình trạng còn hàng sẽ được cập nhật trước khi bạn đặt.
             </p>
+            {!session && !onPlaceOrder && <p role="status" className="muted" style={{ margin: 0 }}>
+              Đăng nhập hoặc tạo tài khoản để tiếp tục đặt hàng.
+            </p>}
             {previewError && <p role="alert">{previewError}</p>}
             {preview && <CheckoutReview preview={preview} address={`${recipientName}, ${phone} · ${street}, ${ward}, ${district}, ${city}`} />}
             <button type="submit" className="btn btn-primary" disabled={placingOrder || (!onPlaceOrder && !preview) || (hasCustomization && !vnpayAvailable)}>
@@ -811,7 +812,7 @@ export function CustomerCommerceHub({
         </section>
 
         <section className="surface" style={{ padding: '24px' }} aria-label="Đơn hàng của tôi">
-          <span className="eyebrow">Lịch sử đơn hàng MongoDB</span>
+          <span className="eyebrow">Theo dõi mua sắm</span>
           <h2>Đơn hàng của tôi ({orders.length})</h2>
           {orders.length === 0 ? (
             <p className="muted">Chưa có đơn hàng nào.</p>
@@ -929,10 +930,8 @@ export function CustomerCommerceHub({
 
       {recommendations ? (
         <section className="surface" style={{ padding: '24px', marginBottom: '24px' }}>
-          <span className="eyebrow">
-            Neo4j Graph Recommendations ({recommendations.sourceEngine})
-          </span>
-          <h2>Gợi ý kết nối đồ thị cho {recommendations.targetSlug}</h2>
+          <span className="eyebrow">Khám phá thêm</span>
+          <h2>Có thể bạn sẽ thích</h2>
           <div className="product-grid" style={{ marginTop: '16px' }}>
             {recommendations.items.map((item) => (
               <div
@@ -945,7 +944,7 @@ export function CustomerCommerceHub({
               >
                 <strong>{item.productName}</strong>
                 <p className="muted" style={{ fontSize: '.8rem', margin: '6px 0' }}>
-                  {item.reason}
+                  Sản phẩm phù hợp với lựa chọn của bạn
                 </p>
                 <span className="money" style={{ fontWeight: 800 }}>
                   {formatVnd(item.priceVnd)}
@@ -958,13 +957,12 @@ export function CustomerCommerceHub({
 
       {activityLogs.length > 0 ? (
         <section className="surface" style={{ padding: '24px' }}>
-          <span className="eyebrow">Cassandra Time-Series Activity Log</span>
-          <h2>Nhật ký hoạt động gần đây (`handmade_activity.hoat_dong_nguoi_dung_theo_ngay`)</h2>
+          <span className="eyebrow">Lịch sử xem hàng</span>
+          <h2>Hoạt động gần đây</h2>
           <ul>
             {activityLogs.map((log) => (
               <li key={log.eventId}>
-                <code>{log.dayBucket}</code> • <strong>{log.actionType}</strong> •{' '}
-                {log.productSlug ?? log.searchQuery} ({log.storageEngine})
+                <strong>{log.actionType}</strong> • {log.productSlug ?? log.searchQuery}
               </li>
             ))}
           </ul>

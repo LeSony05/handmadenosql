@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CustomerCommerceHub } from './customer-commerce-hub';
 
 describe('CustomerCommerceHub (Stages 6-9 UI)', () => {
-  it('displays Redis cart key & TTL, places a COD order, and cancels a PENDING order', async () => {
+  it('shows customer totals, places a COD order, and cancels a PENDING order', async () => {
     const onPlaceOrder = vi.fn().mockResolvedValue({
       id: 'ord-99',
       orderCode: 'ML-9901',
@@ -59,7 +59,9 @@ describe('CustomerCommerceHub (Stages 6-9 UI)', () => {
       />,
     );
 
-    expect(screen.getByText('cart:guest:guest-demo-session')).toBeInTheDocument();
+    expect(screen.getByText('Tổng dự kiến')).toBeInTheDocument();
+    expect(screen.getByText('166.000đ')).toBeInTheDocument();
+    expect(screen.queryByText('cart:guest:guest-demo-session')).not.toBeInTheDocument();
     expect(screen.getByText('Len Milk Cotton Mint')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Người nhận'), { target: { value: 'Minh Anh' } });

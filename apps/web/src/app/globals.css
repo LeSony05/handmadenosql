@@ -72,6 +72,10 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 .desktop-only { display: flex; }
 .mobile-only { display: none !important; }
 .surface { border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow-sm); }
+.surface input:not([type='checkbox']), .surface select, .surface textarea { border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+.surface input:not([type='checkbox']):focus-visible, .surface select:focus-visible, .surface textarea:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.surface label.field { display: grid; gap: 6px; }
+.surface label.field > input, .surface label.field > select { width: 100%; min-height: 40px; padding: 0 10px; }
 
 .btn {
   min-height: 44px;
@@ -250,6 +254,20 @@ h3 { font-size: 1.08rem; font-weight: 700; }
   .hero-grid, .detail-layout, .detail-info-grid, .spec-layout, .review-layout { grid-template-columns: 1fr; }
 }
 @media (max-width: 768px) {
+  .announcement { min-height: 32px; padding: 5px 12px; font-size: .74rem; }
+  .desktop-only { display: none !important; }
+  .nav { height: auto; min-width: 0; padding-block: 10px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'brand actions' 'links links'; gap: 8px 10px !important; }
+  .nav > .logo { grid-area: brand; min-width: 0; white-space: nowrap; font-size: 1rem; }
+  .nav .logo-mark { width: 32px; height: 32px; flex-shrink: 0; }
+  .nav-links { grid-area: links; min-width: 0; max-width: 100%; justify-content: flex-start; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; }
+  .nav-link { flex: 0 0 auto; padding: 6px 10px; font-size: .85rem; }
+  .nav-actions { grid-area: actions; min-width: 0; gap: 5px; }
+  .nav-actions .btn-sm { min-height: 36px; padding: 0 9px; font-size: .78rem; white-space: nowrap; }
+  .nav-actions .btn-sm svg { width: 15px; height: 15px; }
   .shop-layout { grid-template-columns: 1fr; }
   .trust-grid, .footer-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 390px) {
+  .nav-actions .btn-sm { font-size: 0; gap: 0; width: 36px; padding: 0; }
+  .nav-actions .btn-sm svg { width: 18px; height: 18px; }
 }

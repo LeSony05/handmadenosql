@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
+  const webUrl = process.env.WEB_PUBLIC_URL ?? 'http://localhost:3000';
   return (
     <html lang="vi">
       <body>
@@ -89,7 +90,7 @@ export default function AdminRootLayout({ children }: { children: React.ReactNod
             <div className="admin-sidebar-footer">
               <a
                 className="admin-link"
-                href="https://may-va-len-web.vercel.app"
+                href={webUrl}
                 target="_blank"
                 rel="noreferrer"
               >

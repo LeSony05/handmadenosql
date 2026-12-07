@@ -1,6 +1,8 @@
 'use client';
 
 import { adminFetch } from '@/features/admin-session';
+import { StaffLogin } from '@/features/staff-login';
+import { useStaffSession } from '@/features/use-staff-session';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { formatVnd } from '@handmade/shared-types';
@@ -38,24 +40,29 @@ interface DashboardData {
 }
 
 export default function AdminDashboardPage() {
+  const [session, setSession, sessionReady] = useStaffSession();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   async function loadDashboard() {
     setLoading(true);
+    setError('');
     try {
       const res = await adminFetch(`${API_BASE}/nosql-lab/dashboard`, { cache: 'no-store' });
       if (res.ok) {
         setData((await res.json()) as DashboardData);
-      }
+      } else throw new Error(`Không thể tải tổng quan (HTTP ${res.status}).`);
+    } catch (reason) {
+      setError((reason as Error).message);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadDashboard();
-  }, []);
+    if (session) void loadDashboard();
+  }, [session]);
 
   const maxMonthlyRev = useMemo(() => {
     if (!data || data.monthlyRevenue.length === 0) return 1;
@@ -66,6 +73,9 @@ export default function AdminDashboardPage() {
     if (!data) return 1;
     return Math.max(1, ...data.statusDistribution.map((s) => s.count));
   }, [data]);
+
+  if (!sessionReady) return <div className="admin-card" role="status">Đang khôi phục phiên quản trị...</div>;
+  if (!session) return <StaffLogin onLogin={setSession} />;
 
   return (
     <div>
@@ -85,8 +95,9 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
+      {error && <div className="admin-card" role="alert">{error}</div>}
       {!data ? (
-        <div className="admin-card">Đang tổng hợp dữ liệu từ MongoDB...</div>
+        <div className="admin-card">{loading ? 'Đang tổng hợp dữ liệu...' : 'Chưa có số liệu để hiển thị.'}</div>
       ) : (
         <>
           {/* 4 KPI Summary Cards */}

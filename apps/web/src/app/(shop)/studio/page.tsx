@@ -26,7 +26,7 @@ export default async function StudioPage() {
           <h1>Xưởng Phối Len &amp; Tính Cuộn Tự Động</h1>
           <p>
             Chọn dự án thủ công, phối bảng màu trực quan và để hệ thống tự tính số cuộn len đồng bộ
-            mã lô nhuộm (Dye Lot), rồi thêm trọn bộ vào giỏ hàng Redis chỉ với 1 lần bấm.
+            mã lô nhuộm, rồi thêm trọn bộ vào giỏ hàng chỉ với một lần bấm.
           </p>
         </div>
       </div>

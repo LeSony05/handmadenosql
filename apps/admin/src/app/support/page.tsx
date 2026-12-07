@@ -4,10 +4,11 @@ import React, { useEffect, useState } from 'react';
 import type { AuthSession, SupportTicket } from '@handmade/shared-types';
 import { StaffLogin } from '@/features/staff-login';
 import { adminFetch } from '@/features/admin-session';
+import { useStaffSession } from '@/features/use-staff-session';
 
 const api = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
 export default function SupportPage() {
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [session, setSession, sessionReady] = useStaffSession();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [error, setError] = useState('');
   async function refresh(token: string) {
@@ -25,6 +26,7 @@ export default function SupportPage() {
       await refresh(session.accessToken);
     } catch (reason) { setError((reason as Error).message); }
   }
+  if (!sessionReady) return <div className="admin-card" role="status">Đang khôi phục phiên quản trị...</div>;
   if (!session) return <StaffLogin onLogin={setSession} />;
   return <div><div className="admin-head"><div><span className="eyebrow">Chăm sóc khách hàng</span><h1>Phiếu hỗ trợ</h1></div></div>
     {error && <p role="alert">{error}</p>}

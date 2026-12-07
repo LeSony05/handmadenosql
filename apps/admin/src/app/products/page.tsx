@@ -14,6 +14,7 @@ import { AdminProductsTable } from '@/features/products/admin-products-table';
 import { ProductForm } from '@/features/products/product-form';
 import { StaffLogin } from '@/features/staff-login';
 import { adminFetch } from '@/features/admin-session';
+import { useStaffSession } from '@/features/use-staff-session';
 import {
   createAdminProduct,
   deleteAdminProduct,
@@ -37,7 +38,7 @@ export default function AdminProductsPage() {
   const [editingProduct, setEditingProduct] = useState<ProductDetail | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [session, setSession, sessionReady] = useStaffSession();
 
   async function refreshProducts() {
     try {
@@ -107,6 +108,7 @@ export default function AdminProductsPage() {
     }
   }
 
+  if (!sessionReady) return <div className="admin-card" role="status">Đang khôi phục phiên quản trị...</div>;
   if (!session) return <StaffLogin onLogin={setSession} />;
 
   return (
@@ -136,7 +138,7 @@ export default function AdminProductsPage() {
           style={{ marginBottom: '18px' }}
         >
           <div className="admin-card-head">
-            <h2>Trạng thái cụm 4 CSDL NoSQL (Docker Compose)</h2>
+            <h2>Trạng thái hệ thống dữ liệu</h2>
             <span className={`status ${health.status === 'ready' ? 'done' : 'pending'}`}>
               API: {health.status}
             </span>
