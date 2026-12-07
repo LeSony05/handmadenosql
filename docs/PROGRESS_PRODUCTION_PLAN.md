@@ -1,5 +1,9 @@
 # Tiến độ triển khai Production Readiness
 
+## Chuẩn bị HTTPS staging — 07/12/2026
+
+Đã thêm Blueprint ba dịch vụ `render.staging.yaml` (API/Web/Admin) và hướng dẫn `docs/STAGING_DEPLOYMENT.md`. API dùng `/ready` làm health check, Web/Admin có `NEXT_PUBLIC_API_BASE_URL` nhập trước build; mọi secret là biến môi trường ngoài Git. **Chưa deploy**: repo không có Git remote, phiên GitHub CLI hết hiệu lực; chưa có tài khoản Render, MongoDB/Redis staging và các credential dịch vụ. Trạng thái nghiệm thu ngoài vẫn `PENDING_EXTERNAL_ENV`.
+
 Nguồn yêu cầu: [kế hoạch 2026-12-06](superpowers/plans/2026-12-06-production-readiness-plan.md). Các trạng thái dưới đây phân biệt kết quả code/test tự động với nghiệm thu trên dịch vụ bên ngoài.
 
 ## Phase 0 — Preflight
