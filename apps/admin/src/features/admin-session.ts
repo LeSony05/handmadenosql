@@ -29,6 +29,7 @@ export function saveAdminSession(session: AuthSession): void {
       refreshExpiresAt: Date.now() + 7 * 24 * 3600_000,
     }),
   );
+  window.dispatchEvent(new Event('admin-session-changed'));
 }
 
 export async function refreshAdminSession(): Promise<AuthSession | null> {
@@ -65,4 +66,5 @@ export function clearAdminSession(): void {
   const session = getAdminSession();
   if (session) void fetch(`${apiBase}/auth/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }) }).catch(() => undefined);
   window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
+  window.dispatchEvent(new Event('admin-session-changed'));
 }

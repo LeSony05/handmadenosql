@@ -1,5 +1,15 @@
 # Kiểm tra giao diện Web và Admin — 07/12/2026
 
+## Bản Admin theo mẫu `al-kc` — 08/12/2026
+
+Đã lấy giao diện trong `/Users/nhuy/al-kc/admin` làm tham chiếu cho khung quản trị: sidebar xanh đậm, điểm nhấn vàng, thanh trên cùng, menu mobile dạng ngăn kéo, nút thu gọn sidebar, trạng thái mục đang chọn và khối tài khoản/đăng xuất. Các module nghiệp vụ Mây & Len vẫn dùng dữ liệu và API hiện tại.
+
+Đã kiểm tra trên trình duyệt ở 1280 px và 390 px; trang Sản phẩm và Đơn hàng không tràn ngang ở 390 px. Đăng nhập, điều hướng, thu gọn/mở menu và đăng xuất hoạt động. Ảnh sau khi chỉnh:
+
+- [Dashboard desktop](screenshots/admin-al-kc-desktop.jpg)
+- [Dashboard mobile](screenshots/admin-al-kc-mobile.jpg)
+- [Menu mobile](screenshots/admin-al-kc-mobile-menu.jpg)
+
 ## Phạm vi và kết quả
 
 - Đã mở 15 trang Web và 9 trang Admin trên trình duyệt, chụp toàn trang; kiểm tra thêm các màn hình Web/Admin ở khung 390 px.
