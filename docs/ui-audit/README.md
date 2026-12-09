@@ -1,5 +1,11 @@
 # Kiểm tra giao diện Web và Admin — 07/12/2026
 
+## Kiểm tra lại Web khách hàng — 09/12/2026
+
+Đã mở lại Web với 4 cơ sở dữ liệu hoạt động, tìm `Tulip` (2 sản phẩm), mở chi tiết Bộ kit móc Tulip và thêm vào giỏ. Giỏ gồm len 68.000đ và kit 159.000đ, tạm tính 227.000đ, phí giao dự kiến 30.000đ, tổng dự kiến 257.000đ. Đã kiểm tra trang tài khoản/đăng ký; chưa tạo đơn hoặc thanh toán thật.
+
+Trang chủ, tài khoản và giỏ hàng vừa khung 390 px. Đã đổi thẻ Flash Sale sang một cột ở 390 px để hiện đủ ảnh, giá và nút mua: [ảnh Flash Sale mobile](screenshots/web-user-flash-sale-mobile.jpg).
+
 ## Bản Admin theo mẫu `al-kc` — 08/12/2026
 
 Đã lấy giao diện trong `/Users/nhuy/al-kc/admin` làm tham chiếu cho khung quản trị: sidebar xanh đậm, điểm nhấn vàng, thanh trên cùng, menu mobile dạng ngăn kéo, nút thu gọn sidebar, trạng thái mục đang chọn và khối tài khoản/đăng xuất. Các module nghiệp vụ Mây & Len vẫn dùng dữ liệu và API hiện tại.

@@ -192,7 +192,7 @@ export function FlashSaleLeaderboard() {
             </div>
           ) : null}
 
-          <div className="product-grid">
+          <div className="product-grid flash-sale-grid">
             {deals.map((deal) => {
               const pct = Math.round((deal.remainingSlots / Math.max(1, deal.totalSlots)) * 100);
               return (
@@ -232,7 +232,7 @@ export function FlashSaleLeaderboard() {
                     >
                       {deal.name}
                     </a>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '4px 8px' }}>
                       <span
                         className="money"
                         style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--coral-dark)' }}
