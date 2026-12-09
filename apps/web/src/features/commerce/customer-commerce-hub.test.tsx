@@ -73,9 +73,10 @@ describe('CustomerCommerceHub (Stages 6-9 UI)', () => {
 
     expect(onPlaceOrder).toHaveBeenCalled();
     const cancelBtn = await screen.findByRole('button', { name: /Hủy đơn ML-9901/i });
+    expect(screen.getByRole('link', { name: 'Xem tiến độ đơn ML-9901' })).toHaveAttribute('href', '/orders/track?code=ML-9901');
     fireEvent.click(cancelBtn);
 
     expect(onCancelOrder).toHaveBeenCalledWith('ML-9901');
-    expect(await screen.findByText('CANCELLED')).toBeInTheDocument();
+    expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
   });
 });

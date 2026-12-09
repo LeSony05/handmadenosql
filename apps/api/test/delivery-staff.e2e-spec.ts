@@ -111,6 +111,10 @@ describe('Shop delivery staff permissions and handoff on handmade_test', () => {
       .set('Authorization', driverToken).send({ action: 'DELIVERED', receivedBy: 'Người nhận', codCollectedVnd: due });
     expect(delivered.status).toBe(200);
     expect(delivered.body).toMatchObject({ status: 'DELIVERED', codStatus: 'COLLECTED_BY_CARRIER' });
+    const tracking = await request(server).get(`/api/v1/nosql-lab/orders/track/${code}?phoneLast4=4567`);
+    expect(tracking.status).toBe(200);
+    expect(tracking.body.shipping.trackingEvents.map((event: { status: string }) => event.status))
+      .toEqual(expect.arrayContaining(['SHIPPING', 'DELIVERED']));
     expect((await request(server).patch(`/api/v1/delivery/orders/${code}/action`)
       .set('Authorization', driverToken).send({ action: 'DELIVERED', receivedBy: 'Người nhận', codCollectedVnd: due })).status).toBe(409);
     expect((await request(server).patch(`/api/v1/orders/${code}/cod-status`)

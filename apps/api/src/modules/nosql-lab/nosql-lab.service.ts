@@ -409,6 +409,12 @@ export class NosqlLabService implements OnModuleDestroy {
         trackingNumber: String((doc['shipping'] as Record<string, unknown>)['trackingNumber'] ?? ''),
         estimatedDeliveryDate: String((doc['shipping'] as Record<string, unknown>)['estimatedDeliveryDate'] ?? ''),
         deliveryAttempts: Number((doc['shipping'] as Record<string, unknown>)['deliveryAttempts'] ?? 0),
+        lastDeliveryFailureReason: String((doc['shipping'] as Record<string, unknown>)['lastDeliveryFailureReason'] ?? ''),
+        trackingEvents: Array.isArray((doc['shipping'] as Record<string, unknown>)['trackingEvents'])
+          ? ((doc['shipping'] as Record<string, unknown>)['trackingEvents'] as Array<Record<string, unknown>>)
+            .slice(-50).map((event) => ({ status: String(event['status'] ?? ''),
+              time: String(event['time'] ?? ''), description: String(event['description'] ?? '') }))
+          : [],
       } : null,
       totalVnd: Number(doc['totalVnd'] ?? 0),
       createdAt: doc['createdAt'] ? new Date(doc['createdAt'] as string | Date).toISOString() : new Date().toISOString(),

@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { formatVnd, PublicOrderLookupSchema } from '@handmade/shared-types';
+import { formatVnd, orderStatusLabel, PublicOrderLookupSchema } from '@handmade/shared-types';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -24,6 +24,7 @@ interface TrackedOrder {
   codStatus?: string;
   shipping?: { carrierName: string; serviceName: string; trackingNumber: string;
     estimatedDeliveryDate: string; deliveryAttempts: number;
+    lastDeliveryFailureReason?: string;
     trackingEvents?: Array<{ status: string; time: string; description?: string }> } | null;
   totalVnd: number;
   createdAt: string;
@@ -79,7 +80,9 @@ function OrderTrackContent() {
   }, [searchParams]);
 
   const activeIdx = order
-    ? LIFECYCLE_STEPS.findIndex((s) => s.key === order.status)
+    ? ['DELIVERY_FAILED', 'RETURNED'].includes(order.status) ?
+      LIFECYCLE_STEPS.findIndex((s) => s.key === 'SHIPPING') :
+      LIFECYCLE_STEPS.findIndex((s) => s.key === order.status)
     : -1;
 
   return (
@@ -96,7 +99,7 @@ function OrderTrackContent() {
           <input
             type="text"
             aria-label="Nhập mã đơn hàng"
-            placeholder="Nhập mã đơn hàng (ví dụ: ORD-2026-...)"
+            placeholder="Nhập mã đơn hàng (ví dụ: ML-...)"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             style={{
@@ -134,7 +137,7 @@ function OrderTrackContent() {
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
               <div>
                 <span className="eyebrow">Đơn hàng {order.orderCode}</span>
-                <h2 style={{ margin: 0 }}>Trạng thái: {order.status}</h2>
+                <h2 style={{ margin: 0 }}>Trạng thái: {orderStatusLabel(order.status)}</h2>
                 <span className="muted" style={{ fontSize: '.86rem' }}>
                   Đặt lúc {new Date(order.createdAt).toLocaleString('vi-VN')} • Giao tới {order.recipientCity} • {order.paymentMethod}
                 </span>
@@ -147,7 +150,7 @@ function OrderTrackContent() {
               </div>
             </div>
 
-            {/* 6-step Visual Progress Stepper */}
+            {/* Order progress */}
             {order.status !== 'CANCELLED' ? (
               <div
                 style={{
@@ -184,6 +187,14 @@ function OrderTrackContent() {
                 Đơn hàng này đã bị hủy và hoàn kho tự động.
               </div>
             )}
+
+            {order.status === 'DELIVERY_FAILED' && <div role="status" style={{ padding: '12px 16px', borderRadius: '12px', background: '#fff4e6', color: '#7d4a16' }}>
+              Giao hàng chưa thành công. Shop sẽ liên hệ để sắp xếp giao lại hoặc hoàn hàng.
+              {order.shipping?.lastDeliveryFailureReason && <p>Lý do: {order.shipping.lastDeliveryFailureReason}</p>}
+            </div>}
+            {order.status === 'RETURNED' && <div role="status" style={{ padding: '12px 16px', borderRadius: '12px', background: '#fff4e6', color: '#7d4a16' }}>
+              Đơn đã được hoàn về shop. Vui lòng liên hệ shop nếu bạn cần hỗ trợ.
+            </div>}
 
             {order.craftingAssignedTo?.artisanName ? (
               <div style={{ padding: '12px 16px', borderRadius: '12px', background: '#faf8f5', border: '1px solid var(--line)' }}>

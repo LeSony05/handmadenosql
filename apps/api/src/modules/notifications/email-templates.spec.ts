@@ -23,4 +23,10 @@ describe('Vietnamese transactional email templates', () => {
       expect(rendered.text).not.toContain('<script>');
     },
   );
+  it('tells the customer that shop delivery has started in Vietnamese', () => {
+    const rendered = renderEmail('shipping-update', { order, status: 'SHIPPING',
+      trackingUrl: 'https://example.invalid/orders/track?code=ML-TEST' });
+    expect(rendered.html).toContain('Đang giao hàng');
+    expect(rendered.html).toContain('Xem tiến độ đơn');
+  });
 });

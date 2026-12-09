@@ -131,6 +131,16 @@ export const OrderStatusSchema = z.enum([
   'CANCELLED',
 ]);
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', CRAFTING: 'Đang chế tác',
+  PACKAGING: 'Đang đóng gói', SHIPPING: 'Đang giao hàng', DELIVERED: 'Đã giao hàng',
+  DELIVERY_FAILED: 'Giao chưa thành công', RETURNED: 'Đã hoàn hàng',
+  COMPLETED: 'Hoàn thành', CANCELLED: 'Đã hủy',
+};
+export function orderStatusLabel(status: string): string {
+  const parsed = OrderStatusSchema.safeParse(status);
+  return parsed.success ? ORDER_STATUS_LABELS[parsed.data] : status;
+}
 
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],

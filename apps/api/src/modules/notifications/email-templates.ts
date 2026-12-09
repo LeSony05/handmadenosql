@@ -1,4 +1,4 @@
-import type { EmailTemplateKind, OrderDetail } from '@handmade/shared-types';
+import { orderStatusLabel, type EmailTemplateKind, type OrderDetail } from '@handmade/shared-types';
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -42,7 +42,7 @@ export function renderEmail(kind: EmailTemplateKind, input: TemplateInput) {
       break;
     case 'shipping-update':
       subject = `Cập nhật giao hàng ${code} · Mây & Len`;
-      content = `<p>Đơn ${escapeHtml(code)}: ${escapeHtml(input.status)}.</p>
+      content = `<p>Đơn ${escapeHtml(code)}: ${escapeHtml(orderStatusLabel(input.status ?? ''))}.</p>
         ${input.order?.craftingAssignedTo?.artisanName ? `<p>Thợ phụ trách: ${escapeHtml(input.order.craftingAssignedTo.artisanName)}</p>` : ''}
         ${input.order?.craftingAssignedTo?.progressPhotoUrl && /^https?:\/\//i.test(input.order.craftingAssignedTo.progressPhotoUrl) ? `<p><a href="${escapeHtml(input.order.craftingAssignedTo.progressPhotoUrl)}">Xem ảnh tiến độ</a></p>` : ''}
         ${input.order?.shipping?.trackingNumber ? `<p>Mã vận đơn: ${escapeHtml(input.order.shipping.trackingNumber)} · ${escapeHtml(input.order.shipping.carrierName)}</p>` : ''}

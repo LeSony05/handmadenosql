@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   CreateOrderInputSchema,
   formatVnd,
+  orderStatusLabel,
   MAX_REVIEW_PHOTO_BYTES,
   type ActivityEvent,
   type AuthSession,
@@ -88,6 +89,16 @@ export function CustomerCommerceHub({
     initialCart ?? emptyCart('guest', ''),
   );
   const [orders, setOrders] = useState<OrderDetail[]>(initialOrders);
+
+  async function refreshOrders() {
+    if (!session) return;
+    try {
+      const response = await memberFetch(`${DEFAULT_API_BASE}/orders`, { cache: 'no-store',
+        headers: { Authorization: `Bearer ${session.accessToken}` } });
+      if (!response.ok) throw new Error('Không tải được trạng thái đơn hàng mới nhất.');
+      setOrders(((await response.json()) as { items: OrderDetail[] }).items);
+    } catch (error) { setStatusMessage((error as Error).message); }
+  }
   const [activityLogs, setActivityLogs] = useState<ActivityEvent[]>(initialActivity);
   const [recommendations, setRecommendations] = useState<RecommendationResponse | null>(
     initialRecommendations,
@@ -814,6 +825,9 @@ export function CustomerCommerceHub({
         <section className="surface" style={{ padding: '24px' }} aria-label="Đơn hàng của tôi">
           <span className="eyebrow">Theo dõi mua sắm</span>
           <h2>Đơn hàng của tôi ({orders.length})</h2>
+          {session && <button type="button" className="btn btn-outline" onClick={() => void refreshOrders()}>
+            Làm mới trạng thái đơn
+          </button>}
           {orders.length === 0 ? (
             <p className="muted">Chưa có đơn hàng nào.</p>
           ) : (
@@ -829,13 +843,15 @@ export function CustomerCommerceHub({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <strong>{order.orderCode}</strong>
-                    <span>{order.status}</span>
+                    <span>{orderStatusLabel(order.status)}</span>
                   </div>
                   <div className="muted" style={{ fontSize: '.84rem', margin: '6px 0' }}>
                     Tổng tiền: <strong className="money">{formatVnd(order.totalVnd)}</strong> •{' '}
                     <span>{order.paymentMethod}{order.paymentStatus ? ` · ${order.paymentStatus}` : ''}</span>
                   </div>
                   {order.trackingNumber && <p>Mã vận đơn <strong>{order.trackingNumber}</strong></p>}
+                  <p><a href={`/orders/track?code=${encodeURIComponent(order.orderCode)}`}
+                    aria-label={`Xem tiến độ đơn ${order.orderCode}`}>Xem tiến độ và giao hàng →</a></p>
                   {session && (['PENDING', 'CONFIRMED', 'DELIVERED', 'COMPLETED'].includes(order.status)) &&
                     <button type="button" className="btn btn-outline" onClick={() => {
                       setReturnOrderCode(order.orderCode);
@@ -877,7 +893,7 @@ export function CustomerCommerceHub({
                     >
                       {order.statusHistory.map((step, i) => (
                         <li key={`${order.orderCode}-step-${i}`}>
-                          <strong>{step.status}</strong>{' '}
+                          <strong>{orderStatusLabel(step.status)}</strong>{' '}
                           <time dateTime={step.timestamp}>
                             {new Date(step.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                           </time>
