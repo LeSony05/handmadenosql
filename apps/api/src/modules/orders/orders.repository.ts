@@ -76,7 +76,7 @@ export interface OrdersRepositoryPort {
   restockReturnedOnce?(id: string, items: Array<{ productSlug: string; quantity: number }>, session?: ClientSession): Promise<OrderDetail>;
 }
 
-function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
+export function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
   return {
     id: String(doc._id),
     orderCode: doc.orderCode,
@@ -96,6 +96,7 @@ function toOrderDetail(doc: Order & { _id: unknown }): OrderDetail {
     paymentEvents: doc.paymentEvents ?? [],
     shippingAddress: doc.shippingAddress,
     shipping: doc.shipping,
+    deliveryAssignedTo: doc.deliveryAssignedTo,
     codStatus: doc.codStatus ?? (doc.paymentMethod === 'COD' ? 'PENDING_COLLECTION' : 'NOT_APPLICABLE'),
     codCollectedAt: doc.codCollectedAt ? new Date(doc.codCollectedAt).toISOString() : undefined,
     codRemittedAt: doc.codRemittedAt ? new Date(doc.codRemittedAt).toISOString() : undefined,

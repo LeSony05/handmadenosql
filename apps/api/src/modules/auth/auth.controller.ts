@@ -70,6 +70,13 @@ export class AuthController {
     return user;
   }
 
+  @Post('delivery-staff')
+  async createDeliveryStaff(@Body() body: unknown, @Headers('authorization') authorization?: string) {
+    await this.authService.authenticate(authorization, 'admin');
+    const { user } = await this.authService.register(body, 'delivery');
+    return user;
+  }
+
   @Get('addresses')
   async getAddresses(@Headers('authorization') authorization?: string) {
     return this.authService.getAddresses((await this.authService.authenticate(authorization, 'customer')).sub);

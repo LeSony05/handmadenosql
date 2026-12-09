@@ -10,6 +10,7 @@ import type {
   PaymentStatus,
   ShippingAddress,
   ShippingSelection,
+  DeliveryAssignment,
   CodStatus,
 } from '@handmade/shared-types';
 
@@ -65,6 +66,9 @@ export class Order {
   @Prop({ type: Object })
   shipping?: ShippingSelection;
 
+  @Prop({ type: Object })
+  deliveryAssignedTo?: DeliveryAssignment;
+
   @Prop({ type: [String], default: [] })
   shippingEventKeys!: string[];
 
@@ -117,5 +121,6 @@ export class Order {
 export const OrderSchema = SchemaFactory.createForClass(Order);
 OrderSchema.index({ userId: 1, createdAt: -1 });
 OrderSchema.index({ status: 1, createdAt: -1 });
+OrderSchema.index({ 'deliveryAssignedTo.driverId': 1, status: 1, createdAt: -1 });
 OrderSchema.index({ paymentMethod: 1, paymentStatus: 1, status: 1, paymentExpiresAt: 1 });
 OrderSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });

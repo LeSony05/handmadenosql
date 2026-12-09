@@ -3,7 +3,7 @@ import { ProductTypeSchema, VisualThemeSchema } from './catalog.js';
 
 // --- Stage 6: Auth & Redis Cart Contracts ---
 
-export const UserRoleSchema = z.enum(['customer', 'artisan', 'admin']);
+export const UserRoleSchema = z.enum(['customer', 'artisan', 'delivery', 'admin']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 const PhoneSchema = z.string().trim().regex(/^(?:\+84|0)[35789][0-9]{8}$/, 'Số điện thoại Việt Nam không hợp lệ');
@@ -207,6 +207,21 @@ export const ShippingSelectionSchema = z.object({
   trackingEvents: z.array(z.object({ status: z.string().min(1), time: z.string().datetime(), description: z.string().optional() })).optional(),
 });
 export type ShippingSelection = z.infer<typeof ShippingSelectionSchema>;
+export const DeliveryAssignmentSchema = z.object({
+  driverId: z.string().min(1),
+  driverName: z.string().min(1),
+  assignedAt: z.string().datetime(),
+  pickedUpAt: z.string().datetime().optional(),
+});
+export type DeliveryAssignment = z.infer<typeof DeliveryAssignmentSchema>;
+export const AssignDeliveryInputSchema = z.object({ driverId: z.string().trim().min(1) });
+export const DeliveryActionInputSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('PICK_UP') }),
+  z.object({ action: z.literal('DELIVERED'), receivedBy: z.string().trim().min(2).max(100),
+    codCollectedVnd: z.number().int().nonnegative().optional() }),
+  z.object({ action: z.literal('DELIVERY_FAILED'), reason: z.string().trim().min(3).max(300) }),
+]);
+export type DeliveryActionInput = z.infer<typeof DeliveryActionInputSchema>;
 export const CodStatusSchema = z.enum(['NOT_APPLICABLE', 'PENDING_COLLECTION', 'COLLECTED_BY_CARRIER', 'REMITTED_TO_SHOP', 'FAILED']);
 export type CodStatus = z.infer<typeof CodStatusSchema>;
 export const ShippingQuoteSchema = z.object({
@@ -400,6 +415,7 @@ export const OrderDetailSchema = z.object({
   paymentEvents: z.array(PaymentEventSchema).optional(),
   paymentUrl: z.string().url().optional(),
   shipping: ShippingSelectionSchema.optional(),
+  deliveryAssignedTo: DeliveryAssignmentSchema.optional(),
   codStatus: CodStatusSchema.optional(),
   codCollectedAt: z.string().datetime().optional(),
   codRemittedAt: z.string().datetime().optional(),

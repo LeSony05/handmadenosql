@@ -14,7 +14,7 @@ interface AdminUserRow {
   id: string;
   fullName: string;
   email: string;
-  role: 'customer' | 'artisan' | 'admin';
+  role: 'customer' | 'artisan' | 'delivery' | 'admin';
   phone: string;
   createdAt: string;
 }
@@ -153,6 +153,7 @@ export default function AdminCustomersPage() {
                     >
                       <option value="customer">customer</option>
                       <option value="artisan">artisan</option>
+                      <option value="delivery">delivery</option>
                     </select>
                   )}
                 </td>

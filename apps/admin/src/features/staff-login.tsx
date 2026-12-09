@@ -6,8 +6,9 @@ import { saveAdminSession } from './admin-session';
 
 const api = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
 
-export function StaffLogin({ allowArtisan = false, onLogin }: {
+export function StaffLogin({ allowArtisan = false, allowDelivery = false, onLogin }: {
   allowArtisan?: boolean;
+  allowDelivery?: boolean;
   onLogin: (session: AuthSession) => void;
 }) {
   const [error, setError] = useState('');
@@ -26,8 +27,10 @@ export function StaffLogin({ allowArtisan = false, onLogin }: {
       });
       if (!response.ok) throw new Error('Đăng nhập thất bại.');
       const session = (await response.json()) as AuthSession;
-      if (session.user.role !== 'admin' && !(allowArtisan && session.user.role === 'artisan')) {
-        throw new Error(allowArtisan ? 'Cần tài khoản quản trị hoặc thợ thủ công.' : 'Cần tài khoản quản trị.');
+      if (session.user.role !== 'admin' && !(allowArtisan && session.user.role === 'artisan') &&
+        !(allowDelivery && session.user.role === 'delivery')) {
+        throw new Error(allowDelivery ? 'Cần tài khoản quản trị hoặc nhân viên giao hàng.' :
+          allowArtisan ? 'Cần tài khoản quản trị hoặc thợ thủ công.' : 'Cần tài khoản quản trị.');
       }
       saveAdminSession(session);
       onLogin(session);
@@ -40,7 +43,7 @@ export function StaffLogin({ allowArtisan = false, onLogin }: {
 
   return (
     <form className="admin-card" onSubmit={login}>
-      <h2>Đăng nhập {allowArtisan ? 'xưởng' : 'quản trị'}</h2>
+      <h2>Đăng nhập {allowDelivery ? 'giao hàng' : allowArtisan ? 'xưởng' : 'quản trị'}</h2>
       {error && <p role="alert">{error}</p>}
       <label className="field">Email<input name="email" type="email" autoComplete="username" required /></label>
       <label className="field">Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>

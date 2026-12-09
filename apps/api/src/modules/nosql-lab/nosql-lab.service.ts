@@ -546,8 +546,8 @@ export class NosqlLabService implements OnModuleDestroy {
   }
 
   async updateUserRole(userId: string, role: string) {
-    if (!['customer', 'artisan', 'admin'].includes(role)) {
-      throw new BadRequestException('Vai trò phải là customer, artisan hoặc admin');
+    if (!['customer', 'artisan', 'delivery', 'admin'].includes(role)) {
+      throw new BadRequestException('Vai trò phải là customer, artisan, delivery hoặc admin');
     }
     const usersCol = this.mongoConnection.collection('nguoi_dung');
     const filter = Types.ObjectId.isValid(userId)

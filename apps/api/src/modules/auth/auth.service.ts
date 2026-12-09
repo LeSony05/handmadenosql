@@ -332,6 +332,14 @@ export class AuthService {
     return user.fullName;
   }
 
+  async getDeliveryName(id: string): Promise<string> {
+    const user = /^[a-fA-F0-9]{24}$/.test(id) ? await this.usersRepository.findById(id) : null;
+    if (!user || user.role !== 'delivery' || user.status !== 'active') {
+      throw new BadRequestException('Nhân viên giao hàng được chọn không hợp lệ');
+    }
+    return user.fullName;
+  }
+
   async getAddresses(id: string) {
     return { items: await this.usersRepository.listAddresses?.(id) ?? [] };
   }

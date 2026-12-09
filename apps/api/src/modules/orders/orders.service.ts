@@ -75,6 +75,10 @@ export class OrdersService {
       this.logger.warn(`Không thể đưa email đơn ${order.orderCode} vào outbox: ${(error as Error).message}`));
   }
 
+  async notifyDeliveryUpdate(order: OrderDetail) {
+    await this.notifyOrder(order, 'shipping-update', order.status);
+  }
+
   async placeOrder(rawInput: unknown, rawIdempotencyKey?: string): Promise<OrderDetail> {
     const parsed = CreateOrderInputSchema.safeParse(rawInput);
     if (!parsed.success) {

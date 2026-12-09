@@ -4,13 +4,14 @@ import React, { useEffect, useState } from 'react';
 import type { AuthSession } from '@handmade/shared-types';
 import { clearAdminSession, getAdminSession } from './admin-session';
 
-type IconName = 'dashboard' | 'box' | 'category' | 'orders' | 'returns' | 'support' | 'marketing' | 'users' | 'database' | 'menu' | 'close' | 'collapse' | 'expand' | 'external' | 'logout';
+type IconName = 'dashboard' | 'box' | 'category' | 'orders' | 'delivery' | 'returns' | 'support' | 'marketing' | 'users' | 'database' | 'menu' | 'close' | 'collapse' | 'expand' | 'external' | 'logout';
 
 const navigation: Array<{ href: string; label: string; icon: IconName }> = [
   { href: '/', label: 'Tổng quan', icon: 'dashboard' },
   { href: '/products', label: 'Sản phẩm & Kho', icon: 'box' },
   { href: '/categories', label: 'Danh mục', icon: 'category' },
   { href: '/orders', label: 'Đơn hàng & Kanban', icon: 'orders' },
+  { href: '/delivery', label: 'Bộ phận giao hàng', icon: 'delivery' },
   { href: '/returns', label: 'Đổi trả & Hoàn tiền', icon: 'returns' },
   { href: '/support', label: 'Phiếu hỗ trợ', icon: 'support' },
   { href: '/marketing', label: 'Khuyến mãi & Flash Sale', icon: 'marketing' },
@@ -24,6 +25,7 @@ function Icon({ name }: { name: IconName }) {
     box: <><path d="m3 7 9-5 9 5v10l-9 5-9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></>,
     category: <path d="M4 6h16M4 12h16M4 18h10"/>,
     orders: <><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></>,
+    delivery: <><path d="M3 7h11v10H3zM14 10h4l3 4v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>,
     returns: <path d="M4 8h12a4 4 0 0 1 0 8H8m-4-8 4-4M4 8l4 4"/>,
     support: <><path d="M4 5h16v11H8l-4 4V5Z"/><path d="M8 9h8M8 12h5"/></>,
     marketing: <><path d="M20 13 13 20a2 2 0 0 1-3 0l-8-8V2h10l8 8a2 2 0 0 1 0 3Z"/><circle cx="7" cy="7" r="1.5"/></>,
@@ -70,7 +72,7 @@ export function AdminShell({ children, webUrl }: { children: React.ReactNode; we
       </div>
       <nav className="admin-nav" aria-label="Điều hướng quản trị">
         {(!collapsed || mobile) && <p className="admin-nav-caption">CHỨC NĂNG QUẢN LÝ</p>}
-        {navigation.map((item) => <a key={item.href} href={item.href} title={collapsed && !mobile ? item.label : undefined}
+        {navigation.filter((item) => session?.user.role !== 'delivery' || item.href === '/delivery').map((item) => <a key={item.href} href={item.href} title={collapsed && !mobile ? item.label : undefined}
           aria-current={pathname === item.href ? 'page' : undefined}
           className={`admin-link ${pathname === item.href ? 'active' : ''}`}
           onClick={() => setMobileOpen(false)}>
@@ -95,7 +97,7 @@ export function AdminShell({ children, webUrl }: { children: React.ReactNode; we
           <span className="admin-topbar-title">Hệ thống quản trị <strong>Mây &amp; <em>Len</em></strong></span>
         </div>
         <div className="admin-topbar-right">
-          <span className="admin-profile"><span className="admin-avatar">{session?.user.fullName?.charAt(0).toUpperCase() || 'A'}</span><span className="admin-profile-copy"><strong>{session?.user.fullName || 'Quản trị viên'}</strong><small>{session?.user.role === 'artisan' ? 'Thợ thủ công' : 'Quản trị viên'}</small></span></span>
+          <span className="admin-profile"><span className="admin-avatar">{session?.user.fullName?.charAt(0).toUpperCase() || 'A'}</span><span className="admin-profile-copy"><strong>{session?.user.fullName || 'Quản trị viên'}</strong><small>{session?.user.role === 'artisan' ? 'Thợ thủ công' : session?.user.role === 'delivery' ? 'Nhân viên giao hàng' : 'Quản trị viên'}</small></span></span>
           {session && <button className="admin-icon-button admin-logout" type="button" aria-label="Đăng xuất" title="Đăng xuất" onClick={logout}><Icon name="logout" /></button>}
         </div>
       </header>

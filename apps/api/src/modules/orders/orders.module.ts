@@ -25,6 +25,8 @@ import {
 } from '../recommendations/recommendations.service.js';
 import { Order, type OrderDocument, OrderSchema } from './order.schema.js';
 import { OrdersController } from './orders.controller.js';
+import { DeliveryController } from './delivery.controller.js';
+import { DeliveryService } from './delivery.service.js';
 import { MongooseOrdersRepository, ORDERS_REPOSITORY } from './orders.repository.js';
 import {
   ORDER_SIDE_EFFECTS_PORT,
@@ -97,7 +99,7 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
     RecommendationsModule,
     MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }, { name: Review.name, schema: ReviewSchema }]),
   ],
-  controllers: [OrdersController],
+  controllers: [OrdersController, DeliveryController],
   providers: [
     VnpayService,
     VnpayExpiryWorker,
@@ -112,6 +114,7 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
       useExisting: BestEffortOrderSideEffectsAdapter,
     },
     OrdersService,
+    DeliveryService,
   ],
   exports: [OrdersService, ORDERS_REPOSITORY, MongooseModule],
 })

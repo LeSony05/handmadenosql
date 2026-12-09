@@ -34,6 +34,7 @@ export class OrdersController {
   async listOrders(@Headers('authorization') authorization?: string, @Query('userId') userId?: string) {
     const actor = await this.auth.authenticate(authorization);
     if (actor.role === 'artisan') return this.ordersService.listArtisanOrders(actor.sub);
+    if (actor.role === 'delivery') throw new ForbiddenException('Dùng mục Bộ phận giao hàng để xem đơn được phân công');
     return this.ordersService.listOrders(actor.role === 'admin' ? userId : actor.sub);
   }
 
@@ -143,6 +144,7 @@ export class OrdersController {
     const order = await this.orderForActor(codeOrId, actor);
     if (order.status === 'SHIPPING' && order.shipping?.carrierCode === 'GHN') return order;
     if (order.status !== 'PACKAGING') throw new ConflictException('Chỉ tạo vận đơn khi đơn đã đóng gói');
+    if (order.deliveryAssignedTo) throw new ConflictException('Đơn đã phân công cho nhân viên giao hàng của shop');
     const parsed = CreateShipmentInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Kích thước kiện hàng không hợp lệ');
     let shipment;
@@ -174,9 +176,13 @@ export class OrdersController {
     @Headers('authorization') authorization?: string,
   ) {
     const actor = await this.auth.authenticate(authorization, 'admin', 'artisan');
-    await this.orderForActor(codeOrId, actor);
+    const order = await this.orderForActor(codeOrId, actor);
     if (actor.role === 'artisan' && (body?.status !== 'PACKAGING' || body.craftingAssignedTo)) {
       throw new ForbiddenException('Thợ chỉ được bàn giao đơn được giao sang đóng gói');
+    }
+    if (order.deliveryAssignedTo && (body?.status === 'DELIVERED' || body?.status === 'DELIVERY_FAILED' ||
+      body?.status === 'SHIPPING' && order.status === 'PACKAGING')) {
+      throw new ConflictException('Nhân viên được phân công cần cập nhật giao hàng tại mục Bộ phận giao hàng');
     }
     if (body?.status === 'CRAFTING' && body.craftingAssignedTo) {
       const assignment = body.craftingAssignedTo as { artisanId?: unknown };
