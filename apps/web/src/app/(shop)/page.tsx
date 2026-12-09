@@ -123,6 +123,8 @@ export default async function HomePage() {
             <div>
               <span className="eyebrow">Được yêu thích nhất</span>
               <h2>Sản phẩm nổi bật tại tiệm</h2>
+              {featuredProducts.some((product) => product.imageUrl?.startsWith('/images/products/')) &&
+                <p className="catalog-image-note">Ảnh sản phẩm mang tính minh họa</p>}
             </div>
             <a className="btn btn-outline btn-sm" href="/products">
               Xem toàn bộ 20 sản phẩm

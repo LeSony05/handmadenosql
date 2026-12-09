@@ -3,6 +3,7 @@ import type { CategorySummary, PaginatedProducts } from '@handmade/shared-types'
 import { ProductListQuerySchema } from '@handmade/shared-types';
 import { CatalogEmptyState } from '@/features/catalog/catalog-empty-state';
 import { ProductCard } from '@/features/catalog/product-card';
+import { CatalogFilterShell } from '@/features/catalog/catalog-filter-shell';
 import { fetchCategories, fetchProducts } from '@/features/catalog/catalog-api';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,9 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     next.set('page', String(page));
     return `/products?${next}`;
   };
+  const activeFilterCount = query ? [query.search, query.category, query.dyeLot,
+    query.minPriceVnd, query.maxPriceVnd, ...(query.attribute ?? []),
+    query.sort !== 'popular' ? query.sort : undefined].filter((value) => value !== undefined && value !== '').length : 0;
 
   return (
     <>
@@ -74,6 +78,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         </div>
       ) : query && result ? (
         <div className="container shop-layout">
+          <CatalogFilterShell activeCount={activeFilterCount}>
           <form className="filter-panel" action="/products" aria-label="Bộ lọc sản phẩm">
             <div className="field">
               <label htmlFor="catalog-search">Tìm kiếm</label>
@@ -136,8 +141,13 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
             <button className="btn btn-primary" type="submit">Áp dụng bộ lọc</button>
             <a href="/products">Xóa bộ lọc</a>
           </form>
+          </CatalogFilterShell>
           <section className="shop-products">
-            <div className="shop-toolbar">{result.total} sản phẩm</div>
+            <div className="shop-toolbar">
+              <span>{result.total} sản phẩm</span>
+              {result.items.some((product) => product.imageUrl?.startsWith('/images/products/')) &&
+                <span className="catalog-image-note">Ảnh sản phẩm mang tính minh họa</span>}
+            </div>
             {result.items.length ? (
               <div className="product-grid">
                 {result.items.map((product) => <ProductCard key={product.id} product={product} />)}

@@ -67,7 +67,7 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
         </option>)}
       </select>
     </label>}
-    <button type="button" className="btn btn-primary product-card-add" onClick={() => void handleAdd()}
+    <button type="button" className="btn product-card-add" onClick={() => void handleAdd()}
       disabled={busy || product.stock < 1 || product.status !== 'active'}
       aria-label={`Thêm ${product.name} vào giỏ hàng`}>
       {busy ? 'Đang thêm...' : product.stock < 1 ? 'Tạm hết hàng' : 'Thêm vào giỏ'}
