@@ -93,6 +93,7 @@ export function ProductCard({ product }: ProductCardProps) {
         ) : (
           renderProductArtwork(product.visualTheme)
         )}
+        {product.imageUrl?.startsWith('/images/products/') && <span className="product-photo-note">Ảnh minh họa</span>}
         <span className="quick-add">Xem chi tiết • {formattedPrice}</span>
       </a>
       <div className="product-info">

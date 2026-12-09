@@ -159,4 +159,44 @@ describe('ProductDetail', () => {
     expect(screen.getByText(/len-khong-co/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Quay lại danh sách sản phẩm/i })).toBeInTheDocument();
   });
+
+  it('limits quantity to stock, resets it when changing variants, and blocks sold-out variants', () => {
+    const scarceProduct = {
+      ...sampleProduct,
+      variants: [
+        { ...sampleProduct.variants[0]!, stock: 2 },
+        { ...sampleProduct.variants[1]!, stock: 0 },
+      ],
+    };
+    const { rerender } = render(<ProductDetail product={scarceProduct} />);
+
+    const increase = screen.getByRole('button', { name: 'Tăng số lượng' });
+    fireEvent.click(increase);
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ • 136\.000đ/i })).toBeEnabled();
+    expect(increase).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Xanh mint • 250g/i })).toBeDisabled();
+
+    const availableProduct = {
+      ...sampleProduct,
+      variants: [
+        { ...sampleProduct.variants[0]!, stock: 2 },
+        { ...sampleProduct.variants[1]!, stock: 3 },
+      ],
+    };
+    rerender(<ProductDetail product={availableProduct} />);
+    fireEvent.click(screen.getByRole('button', { name: /Xanh mint • 250g/i }));
+    expect(screen.getByRole('button', { name: /Thêm vào giỏ • 128\.000đ/i })).toBeEnabled();
+  });
+
+  it('shows each uploaded product photo and switches the main photo', () => {
+    render(<ProductDetail product={{
+      ...sampleProduct,
+      imageUrl: '/photos/front.jpg',
+      imageUrls: ['/photos/front.jpg', '/photos/back.jpg'],
+    }} />);
+
+    expect(screen.getByRole('img', { name: /ảnh 1 trên 2/i })).toHaveAttribute('src', '/photos/front.jpg');
+    fireEvent.click(screen.getByRole('button', { name: 'Xem ảnh sản phẩm 2' }));
+    expect(screen.getByRole('img', { name: /ảnh 2 trên 2/i })).toHaveAttribute('src', '/photos/back.jpg');
+  });
 });

@@ -8,7 +8,7 @@ import {
   getMemberSession,
   memberFetch,
   saveMemberSession,
-} from '@/features/commerce/storefront-session';
+} from '../../../features/commerce/storefront-session';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
@@ -103,10 +103,22 @@ export default function AccountPage() {
         setFeedback(msg ?? 'Thông tin đăng nhập chưa chính xác.');
         return;
       }
+      if (json.user.role !== 'customer') {
+        setFeedback('Vui lòng đăng nhập bằng tài khoản khách hàng.');
+        return;
+      }
+      const mergeRes = await fetch(`${API_BASE}/carts/merge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${json.accessToken}` },
+        body: JSON.stringify({ guestSessionId: getGuestSessionId(), userId: json.user.id }),
+      }).catch(() => null);
       saveMemberSession(json as AuthSession);
       setToken(json.accessToken);
       setUser(json.user);
-      setFeedback(`Xin chào ${json.user.fullName}! Bạn đã đăng nhập thành công.`);
+      setPassword('');
+      setFeedback(mergeRes?.ok
+        ? `Xin chào ${json.user.fullName}! Giỏ hàng của bạn đã được đồng bộ.`
+        : `Xin chào ${json.user.fullName}! Đã đăng nhập, nhưng chưa thể đồng bộ giỏ hàng. Vui lòng thử lại sau.`);
       await loadSharedData(json.user, json.accessToken);
     } catch (error) {
       setFeedback((error as Error).message);

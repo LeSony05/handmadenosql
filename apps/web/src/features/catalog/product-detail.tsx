@@ -29,6 +29,7 @@ type DetailTabKey = 'description' | 'specifications' | 'reviews';
 
 export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
   const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<DetailTabKey>('description');
   const [cartFeedback, setCartFeedback] = useState<string | null>(null);
@@ -84,6 +85,11 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
   async function handleAddToCart() {
     if (!product || addingToCart) return;
     const chosenVariant = product.variants[selectedVariantIndex];
+    const availableStock = chosenVariant?.stock ?? product.stock;
+    if (availableStock < 1 || quantity > Math.min(availableStock, 99)) {
+      setCartFeedback('Số lượng chọn vượt quá số hàng hiện có.');
+      return;
+    }
     setAddingToCart(true);
     setCartFeedback(null);
     const customOptions =
@@ -173,64 +179,21 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
   const activeVariant = product.variants[selectedVariantIndex];
   const displayPriceVnd = activeVariant ? activeVariant.priceVnd : product.priceVnd;
   const displayStock = activeVariant ? activeVariant.stock : product.stock;
+  const maxQuantity = Math.min(displayStock, 99);
   const formattedPrice = formatVnd(displayPriceVnd);
+  const productImages = Array.from(new Set([...(product.imageUrls ?? []), product.imageUrl].filter((url): url is string => Boolean(url))));
+  const selectedImage = productImages[selectedImageIndex] ?? productImages[0];
 
   return (
     <>
       <section>
         <div className="container detail-layout">
           <div className="detail-gallery">
-            <div className="thumbs">
-              <button type="button" className="thumb active" aria-label="Ảnh sản phẩm góc chính">
-                {product.imageUrl ? (
-                  <img
-                    src={product.imageUrl}
-                    alt={product.name}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
-                  />
-                ) : (
-                  <svg viewBox="0 0 100 100">
-                    <circle cx="50" cy="54" r="32" fill="#ec6847" />
-                    <path
-                      d="M24 51c20-3 43 5 57 17"
-                      fill="none"
-                      stroke="#b83f2a"
-                      strokeWidth="3"
-                    />
-                  </svg>
-                )}
-              </button>
-              <button type="button" className="thumb" aria-label="Ảnh sản phẩm góc phụ">
-                {product.imageUrl ? (
-                  <img
-                    src={product.imageUrl}
-                    alt={`${product.name} góc chi tiết`}
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      borderRadius: 'inherit',
-                      filter: 'brightness(1.04) saturate(1.08)',
-                    }}
-                  />
-                ) : (
-                  <svg viewBox="0 0 100 100">
-                    <circle cx="50" cy="54" r="32" fill="#f3b8ba" />
-                    <path
-                      d="M38 27c-1 25 8 45 28 57"
-                      fill="none"
-                      stroke="#c86569"
-                      strokeWidth="3"
-                    />
-                  </svg>
-                )}
-              </button>
-            </div>
-            <div className="detail-main-art" style={product.imageUrl ? { padding: 0, overflow: 'hidden' } : undefined}>
-              {product.imageUrl ? (
+            <div className="detail-main-art" style={selectedImage ? { padding: 0, overflow: 'hidden' } : undefined}>
+              {selectedImage ? (
                 <img
-                  src={product.imageUrl}
-                  alt={product.name}
+                  src={selectedImage}
+                  alt={`${product.name} — ảnh ${selectedImageIndex + 1} trên ${productImages.length}`}
                   style={{
                     width: '100%',
                     height: '100%',
@@ -250,7 +213,20 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                   </g>
                 </svg>
               )}
+              {selectedImage?.startsWith('/images/products/') && <span className="detail-photo-note">Ảnh minh họa</span>}
             </div>
+            {productImages.length > 1 && <div className="detail-image-thumbs" aria-label="Ảnh sản phẩm">
+              {productImages.map((url, index) => <button
+                key={url}
+                type="button"
+                className={index === selectedImageIndex ? 'detail-image-thumb active' : 'detail-image-thumb'}
+                aria-label={`Xem ảnh sản phẩm ${index + 1}`}
+                aria-pressed={index === selectedImageIndex}
+                onClick={() => setSelectedImageIndex(index)}
+              >
+                <img src={url} alt="" loading="lazy" />
+              </button>)}
+            </div>}
           </div>
 
           <div className="detail-copy">
@@ -291,7 +267,9 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                       key={variant.sku}
                       type="button"
                       className={`chip ${index === selectedVariantIndex ? 'active' : ''}`}
-                      onClick={() => setSelectedVariantIndex(index)}
+                      aria-pressed={index === selectedVariantIndex}
+                      disabled={variant.stock < 1}
+                      onClick={() => { setSelectedVariantIndex(index); setQuantity(1); setCartFeedback(null); }}
                     >
                       {variant.color} • {variant.weightOrSize}
                     </button>
@@ -371,6 +349,7 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                 <button
                   type="button"
                   aria-label="Giảm số lượng"
+                  disabled={quantity <= 1}
                   onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
                 >
                   −
@@ -379,7 +358,8 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                 <button
                   type="button"
                   aria-label="Tăng số lượng"
-                  onClick={() => setQuantity((prev) => prev + 1)}
+                  disabled={quantity >= maxQuantity}
+                  onClick={() => setQuantity((prev) => Math.min(maxQuantity, prev + 1))}
                 >
                   +
                 </button>
@@ -387,12 +367,12 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={addingToCart}
+                disabled={addingToCart || displayStock < 1}
                 onClick={() => void handleAddToCart()}
               >
                 {addingToCart
                   ? 'Đang thêm...'
-                  : `Thêm vào giỏ • ${formatVnd(displayPriceVnd * quantity)}`}
+                  : displayStock < 1 ? 'Tạm hết hàng' : `Thêm vào giỏ • ${formatVnd(displayPriceVnd * quantity)}`}
               </button>
               <button
                 type="button"

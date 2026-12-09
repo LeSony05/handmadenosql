@@ -250,7 +250,10 @@
         "recommended_crochet_hook": "3.0mm - 4.0mm"
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/yarn-milk-cotton.jpg"
+      "imageUrl": "/images/products/reference/coral-yarn.jpg",
+      "imageUrls": [
+        "/images/products/reference/coral-yarn.jpg"
+      ]
     },
     {
       "code": "KIT-014",
@@ -329,7 +332,10 @@
         "estimated_hours": 3
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/diy-crochet-kit.jpg"
+      "imageUrl": "/images/products/reference/crochet-kit.jpg",
+      "imageUrls": [
+        "/images/products/reference/crochet-kit.jpg"
+      ]
     },
     {
       "code": "HM-021",
@@ -400,7 +406,10 @@
         "allow_customization": true
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/handmade-daisy-bag.jpg"
+      "imageUrl": "/images/products/reference/crochet-bag.jpg",
+      "imageUrls": [
+        "/images/products/reference/crochet-bag.jpg"
+      ]
     },
     {
       "code": "DC-008",
@@ -464,7 +473,10 @@
         "ergonomic_grip": true
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/tools-crochet-hooks.jpg"
+      "imageUrl": "/images/products/reference/crochet-hook.jpg",
+      "imageUrls": [
+        "/images/products/reference/crochet-hook.jpg"
+      ]
     },
     {
       "code": "LEN-002",
@@ -527,7 +539,10 @@
         "recommended_crochet_hook": "3.0mm - 4.0mm"
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+      "imageUrl": "/images/products/reference/blue-yarn.jpg",
+      "imageUrls": [
+        "/images/products/reference/blue-yarn.jpg"
+      ]
     },
     {
       "code": "HM-022",
@@ -587,7 +602,10 @@
         "allow_customization": true
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/handmade-amigurumi-rabbit.jpg"
+      "imageUrl": "/images/products/reference/crochet-rabbit.jpg",
+      "imageUrls": [
+        "/images/products/reference/crochet-rabbit.jpg"
+      ]
     },
     {
       "code": "LEN-003",
@@ -647,7 +665,10 @@
         "recommended_crochet_hook": "3.0mm - 4.0mm"
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+      "imageUrl": "/images/products/reference/green-yarn.jpg",
+      "imageUrls": [
+        "/images/products/reference/green-yarn.jpg"
+      ]
     },
     {
       "code": "LEN-004",
@@ -706,7 +727,10 @@
         "recommended_crochet_hook": "3.0mm - 4.0mm"
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+      "imageUrl": "/images/products/reference/purple-yarn.jpg",
+      "imageUrls": [
+        "/images/products/reference/purple-yarn.jpg"
+      ]
     },
     {
       "code": "KIT-015",
@@ -765,7 +789,10 @@
         "estimated_hours": 3
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/yarn-pastel-velvet.jpg"
+      "imageUrl": "/images/products/reference/merino-yarn.jpg",
+      "imageUrls": [
+        "/images/products/reference/merino-yarn.jpg"
+      ]
     },
     {
       "code": "DC-009",
@@ -822,7 +849,10 @@
         "ergonomic_grip": true
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/tools-crochet-hooks.jpg"
+      "imageUrl": "/images/products/reference/crochet-hook.jpg",
+      "imageUrls": [
+        "/images/products/reference/crochet-hook.jpg"
+      ]
     },
     {
       "code": "KIT-016",
@@ -939,7 +969,10 @@
         "allow_customization": true
       },
       "recentReviews": [],
-      "imageUrl": "/images/products/handmade-scarf-tulip.jpg"
+      "imageUrl": "/images/products/reference/wool-scarf.jpg",
+      "imageUrls": [
+        "/images/products/reference/wool-scarf.jpg"
+      ]
     },
     {
       "code": "LEN-005",
@@ -953,7 +986,7 @@
       "stock": 82,
       "status": "active",
       "tag": "Cao cấp",
-      "imageUrl": "/images/products/yarn-milk-cotton.jpg",
+      "imageUrl": "/images/products/reference/merino-yarn.jpg",
       "visualTheme": "cream",
       "ratingAverage": 4.9,
       "ratingCount": 64,
@@ -1027,7 +1060,10 @@
           "stock": 40
         }
       ],
-      "recentReviews": []
+      "recentReviews": [],
+      "imageUrls": [
+        "/images/products/reference/merino-yarn.jpg"
+      ]
     },
     {
       "code": "LEN-006",
@@ -1122,7 +1158,7 @@
       "stock": 18,
       "status": "active",
       "tag": "Quà tặng hot",
-      "imageUrl": "/images/products/handmade-scarf-tulip.jpg",
+      "imageUrl": "/images/products/reference/crochet-flowers.jpg",
       "visualTheme": "coral",
       "ratingAverage": 5.0,
       "ratingCount": 92,
@@ -1188,7 +1224,10 @@
           "stock": 8
         }
       ],
-      "recentReviews": []
+      "recentReviews": [],
+      "imageUrls": [
+        "/images/products/reference/crochet-flowers.jpg"
+      ]
     },
     {
       "code": "HM-025",
@@ -1202,7 +1241,7 @@
       "stock": 12,
       "status": "active",
       "tag": "Đặt làm riêng",
-      "imageUrl": "/images/products/handmade-amigurumi-rabbit.jpg",
+      "imageUrl": "/images/products/reference/knit-hat.jpg",
       "visualTheme": "cream",
       "ratingAverage": 4.9,
       "ratingCount": 47,
@@ -1267,7 +1306,10 @@
           "stock": 5
         }
       ],
-      "recentReviews": []
+      "recentReviews": [],
+      "imageUrls": [
+        "/images/products/reference/knit-hat.jpg"
+      ]
     },
     {
       "code": "KIT-018",
@@ -1281,7 +1323,7 @@
       "stock": 34,
       "status": "active",
       "tag": "Kèm Video HD",
-      "imageUrl": "/images/products/handmade-daisy-bag.jpg",
+      "imageUrl": "/images/products/reference/crochet-bag.jpg",
       "visualTheme": "yellow",
       "ratingAverage": 4.9,
       "ratingCount": 73,
@@ -1343,7 +1385,10 @@
           "stock": 14
         }
       ],
-      "recentReviews": []
+      "recentReviews": [],
+      "imageUrls": [
+        "/images/products/reference/crochet-bag.jpg"
+      ]
     },
     {
       "code": "KIT-019",
@@ -1429,7 +1474,7 @@
       "stock": 22,
       "status": "active",
       "tag": "Thủ công gỗ",
-      "imageUrl": "/images/products/tools-yarn-bowl.jpg",
+      "imageUrl": "/images/products/reference/yarn-bowl.jpg",
       "visualTheme": "cream",
       "ratingAverage": 5.0,
       "ratingCount": 41,
@@ -1487,7 +1532,10 @@
           "stock": 8
         }
       ],
-      "recentReviews": []
+      "recentReviews": [],
+      "imageUrls": [
+        "/images/products/reference/yarn-bowl.jpg"
+      ]
     },
     {
       "code": "DC-010",
@@ -1501,7 +1549,7 @@
       "stock": 60,
       "status": "active",
       "tag": "Thiết yếu",
-      "imageUrl": "/images/products/tools-yarn-bowl.jpg",
+      "imageUrl": "/images/products/reference/craft-tools.jpg",
       "visualTheme": "blue",
       "ratingAverage": 4.9,
       "ratingCount": 52,
@@ -1560,7 +1608,10 @@
           "stock": 25
         }
       ],
-      "recentReviews": []
+      "recentReviews": [],
+      "imageUrls": [
+        "/images/products/reference/craft-tools.jpg"
+      ]
     }
   ]
 }

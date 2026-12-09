@@ -1,0 +1,81 @@
+{
+  "license": "https://unsplash.com/license",
+  "note": "Ảnh chụp tham khảo từ Unsplash, không phải ảnh sản phẩm Mây & Len giao cho khách.",
+  "photos": {
+    "coral-yarn": {
+      "author": "Herdian Indraputra",
+      "source": "https://unsplash.com/photos/orange-yarn-on-round-white-bowl-6kNVJ1fr3Ug"
+    },
+    "crochet-kit": {
+      "author": "Joy Ru",
+      "source": "https://unsplash.com/photos/three-balls-of-yarn-and-a-crochet-hook-on-a-blanket-P72cSc3M0cM"
+    },
+    "crochet-bag": {
+      "author": "Liana S",
+      "source": "https://unsplash.com/photos/crochet-bag-with-dahlia-flowers-SGh_q3-waaM"
+    },
+    "crochet-hook": {
+      "author": "Karina L",
+      "source": "https://unsplash.com/photos/pink-and-silver-click-pen-on-white-textile-d1yqso_6tns"
+    },
+    "blue-yarn": {
+      "author": "Yuliia Pakhomova",
+      "source": "https://unsplash.com/photos/two-balls-of-light-blue-yarn-and-knitting-rvv1U2fPitA"
+    },
+    "crochet-rabbit": {
+      "author": "Daria Nepriakhina",
+      "source": "https://unsplash.com/photos/white-and-gray-rabbit-plush-toy-xsYuIrLUxws"
+    },
+    "green-yarn": {
+      "author": "Karina L",
+      "source": "https://unsplash.com/photos/green-yarn-on-brown-woven-round-basket-zJRQ5nngdPA"
+    },
+    "purple-yarn": {
+      "author": "Mick Haupt",
+      "source": "https://unsplash.com/photos/a-close-up-of-a-purple-and-purple-yarn-OQrZQ80eNM4"
+    },
+    "merino-yarn": {
+      "author": "Purl Avenue",
+      "source": "https://unsplash.com/photos/a-group-of-balls-of-yarn-sitting-on-top-of-a-wooden-table-tZxSzzVWx4I"
+    },
+    "wool-scarf": {
+      "author": "Nika Benedictova",
+      "source": "https://unsplash.com/photos/a-blue-knitted-scarf-next-to-a-potted-plant-rtw9FlUkyGs"
+    },
+    "crochet-flowers": {
+      "author": "Lahiru Welahetti",
+      "source": "https://unsplash.com/photos/handmade-crochet-flowers-are-displayed-at-a-market-hTezrwQuSHE"
+    },
+    "knit-hat": {
+      "author": "Maria Kovalets",
+      "source": "https://unsplash.com/photos/a-knitted-hat-and-two-skeins-of-yarn-on-a-wooden-surface-LaHY1w2j_pI"
+    },
+    "yarn-bowl": {
+      "author": "Debby Hudson",
+      "source": "https://unsplash.com/photos/a-bowl-of-yarn-and-a-pair-of-scissors-Xt_8KHrMVyA"
+    },
+    "craft-tools": {
+      "author": "Anya Chernykh",
+      "source": "https://unsplash.com/photos/a-crochet-basket-with-yarn-and-a-crochet-hook-sUfZNp45HTE"
+    }
+  },
+  "products": {
+    "len-milk-cotton-125g": "coral-yarn",
+    "bo-kit-moc-tulip": "crochet-kit",
+    "tui-moc-daisy-mini": "crochet-bag",
+    "bo-kim-moc-can-mem": "crochet-hook",
+    "len-nhung-baby-blue": "blue-yarn",
+    "tho-bong-moc-tay-mo": "crochet-rabbit",
+    "len-milk-cotton-mint": "green-yarn",
+    "len-cotton-lavender": "purple-yarn",
+    "combo-len-pastel-5-mau": "merino-yarn",
+    "bo-kim-moc-co-ban": "crochet-hook",
+    "khan-choang-co-len-cuu": "wool-scarf",
+    "len-merino-da-lat-50g": "merino-yarn",
+    "bo-hoa-tulip-len-thu-cong": "crochet-flowers",
+    "mu-beanie-len-cuu-em-be": "knit-hat",
+    "bo-kit-moc-tui-tote-hoa-cuc": "crochet-bag",
+    "bat-dung-len-go-thong-da-lat": "yarn-bowl",
+    "bo-keo-bam-va-phu-kien-moc": "craft-tools"
+  }
+}

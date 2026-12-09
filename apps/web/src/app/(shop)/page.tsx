@@ -61,24 +61,24 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="hero-mosaic" aria-label="Bộ sưu tập ảnh thực tế Mây & Len">
+          <div className="hero-mosaic" aria-label="Ảnh chụp tham khảo về len và đồ thủ công">
             <div className="hero-photo hero-photo-main">
               <img
-                src="/images/products/yarn-milk-cotton.jpg"
-                alt="Len Milk Cotton 125g nhiều sắc màu pastel"
+                src="/images/products/reference/merino-yarn.jpg"
+                alt="Các cuộn len nhiều màu đặt trên bàn gỗ"
               />
             </div>
             <div className="hero-photo-stack">
               <div className="hero-photo hero-photo-sub">
                 <img
-                  src="/images/products/handmade-amigurumi-rabbit.jpg"
-                  alt="Thỏ bông móc tay Amigurumi"
+                  src="/images/products/reference/crochet-rabbit.jpg"
+                  alt="Thỏ bông móc tay đặt cạnh cuộn len"
                 />
               </div>
               <div className="hero-photo hero-photo-sub">
                 <img
-                  src="/images/products/handmade-daisy-bag.jpg"
-                  alt="Túi hoa cúc móc tay thủ công"
+                  src="/images/products/reference/crochet-bag.jpg"
+                  alt="Túi móc tay cạnh bó hoa"
                 />
               </div>
             </div>

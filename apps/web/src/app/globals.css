@@ -186,13 +186,16 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 .shop-products .product-grid { grid-template-columns: repeat(3, 1fr); }
 
 .detail-layout { padding: 54px 0 80px; display: grid; grid-template-columns: 1.04fr .96fr; gap: 56px; }
-.detail-gallery { display: grid; grid-template-columns: 86px 1fr; gap: 15px; }
-.thumbs { display: flex; flex-direction: column; gap: 12px; }
-.thumb { aspect-ratio: 1; padding: 4px; border: 1px solid transparent; border-radius: 15px; background: #f3e6dc; cursor: pointer; }
-.thumb.active { border-color: var(--ink); }
-.thumb svg { width: 100%; height: 100%; }
+.detail-gallery { display: grid; grid-template-columns: minmax(0, 1fr); }
 .detail-main-art { min-height: 520px; border-radius: var(--radius-lg); display: grid; place-items: center; background: #f5c6b6; }
+.detail-main-art { position: relative; }
 .detail-main-art svg { width: 80%; }
+.detail-photo-note, .product-photo-note { position: absolute; right: 12px; bottom: 12px; padding: 5px 9px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: var(--ink); font-size: .72rem; font-weight: 700; }
+.product-photo-note { top: 14px; bottom: auto; z-index: 2; }
+.detail-image-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
+.detail-image-thumb { width: 72px; height: 72px; padding: 3px; border: 2px solid var(--line); border-radius: 12px; background: white; cursor: pointer; overflow: hidden; }
+.detail-image-thumb.active { border-color: var(--coral); }
+.detail-image-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
 .detail-copy { padding-top: 8px; }
 .detail-copy h1 { margin-bottom: 12px; font-size: clamp(2.1rem, 3.8vw, 3.3rem); }
 .detail-rating { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .88rem; }
@@ -203,9 +206,11 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 .chips { display: flex; flex-wrap: wrap; gap: 10px; }
 .chip { min-height: 42px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: white; cursor: pointer; }
 .chip.active { color: white; border-color: var(--ink); background: var(--ink); }
+.chip:disabled { cursor: not-allowed; opacity: .48; }
 .purchase-row { margin-top: 28px; display: grid; grid-template-columns: 124px 1fr; gap: 12px; }
 .quantity { min-height: 52px; border: 1px solid var(--line); border-radius: 999px; display: flex; align-items: center; justify-content: space-around; background: white; }
 .quantity button { width: 38px; height: 38px; border: 0; background: transparent; font-size: 1.3rem; cursor: pointer; }
+.quantity button:disabled { cursor: not-allowed; opacity: .4; }
 .detail-benefits { margin-top: 26px; padding: 20px; border-radius: var(--radius); background: var(--lavender-soft); display: grid; gap: 10px; }
 .detail-benefit { display: flex; align-items: center; gap: 10px; font-size: .88rem; }
 .detail-benefit svg { width: 18px; color: var(--mint-dark); }
