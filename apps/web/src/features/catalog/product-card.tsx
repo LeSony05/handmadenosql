@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatVnd, type ProductSummary, type VisualTheme } from '@handmade/shared-types';
+import { ProductCardAction } from './product-card-action';
 
 const VISUAL_CLASS_MAP: Record<VisualTheme, string> = {
   coral: 'visual-coral',
@@ -110,6 +111,7 @@ export function ProductCard({ product }: ProductCardProps) {
           <span className="price money">{formattedPrice}</span>
           {formattedOldPrice ? <span className="old-price money">{formattedOldPrice}</span> : null}
         </div>
+        <ProductCardAction product={product} />
       </div>
     </article>
   );

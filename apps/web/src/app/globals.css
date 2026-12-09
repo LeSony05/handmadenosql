@@ -160,6 +160,12 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 .price-row { display: flex; align-items: center; gap: 9px; }
 .price { font-weight: 800; }
 .old-price { color: #9a918b; font-size: .82rem; text-decoration: line-through; }
+.product-card-action { display: grid; gap: 8px; margin-top: 14px; }
+.product-card-add { width: 100%; min-height: 44px; }
+.product-card-variant { display: grid; gap: 5px; font-size: .82rem; font-weight: 700; }
+.product-card-variant select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+.product-card-feedback { margin: 0; color: var(--ink); font-size: .78rem; line-height: 1.45; }
+.product-card-feedback a { color: var(--coral-dark); font-weight: 700; text-decoration: underline; }
 
 .page-hero { padding: 56px 0 40px; border-bottom: 1px solid var(--line); }
 .breadcrumbs { margin-bottom: 17px; display: flex; gap: 8px; color: var(--muted); font-size: .82rem; }
