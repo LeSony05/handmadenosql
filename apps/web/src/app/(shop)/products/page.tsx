@@ -56,16 +56,29 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     query.sort !== 'popular' ? query.sort : undefined].filter((value) => value !== undefined && value !== '').length : 0;
 
   return (
-    <>
-      <div className="page-hero">
-        <div className="container">
-          <div className="breadcrumbs">
-            <a href="/">Trang chủ</a>
-            <span>/</span>
-            <span>Sản phẩm</span>
+    <div className="catalog-page">
+      <div className="page-hero catalog-page-hero">
+        <div className="container catalog-hero-inner">
+          <div className="catalog-hero-copy">
+            <div className="breadcrumbs">
+              <a href="/">Trang chủ</a>
+              <span>/</span>
+              <span>Sản phẩm</span>
+            </div>
+            <h1>Góc nguyên liệu xinh</h1>
+            <p>Chọn len sợi, bộ kit, dụng cụ hoặc món quà đan móc cho ý tưởng của bạn.</p>
+            <nav className="catalog-hero-categories" aria-label="Danh mục sản phẩm">
+              <a href="/products?category=len-soi">Len sợi</a>
+              <a href="/products?category=bo-kit-diy">Bộ kit DIY</a>
+              <a href="/products?category=handmade">Handmade</a>
+              <a href="/products?category=dung-cu">Dụng cụ</a>
+            </nav>
           </div>
-          <h1>Góc nguyên liệu xinh</h1>
-          <p>Chọn sắc màu khiến bạn rung động và bắt đầu dự án thủ công tiếp theo.</p>
+          <div className="catalog-hero-photo">
+            <img src="/images/products/reference/merino-yarn.jpg"
+              alt="Những cuộn len nhiều màu đặt trên bàn gỗ" loading="eager" />
+            <span>Ảnh chụp tham khảo</span>
+          </div>
         </div>
       </div>
 
@@ -163,6 +176,6 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           </section>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
