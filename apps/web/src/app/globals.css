@@ -64,6 +64,7 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: .74rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--coral-dark); }
 .eyebrow::before { content: ""; width: 18px; height: 2px; background: currentColor; border-radius: 2px; }
 .section { padding: 72px 0; }
+.section[id] { scroll-margin-top: 92px; }
 .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 28px; flex-wrap: wrap; }
 .section-head h2 { max-width: 680px; margin-bottom: 0; }
 .section-head h2 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2rem, 3.2vw, 3rem); font-weight: 500; letter-spacing: -.045em; }
@@ -145,7 +146,21 @@ h3 { font-size: 1.08rem; font-weight: 700; }
 .category-card p { color: var(--muted); font-size: .86rem; margin-bottom: 0; }
 .category-pill { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 600; color: var(--coral-dark); }
 
-.products-section { background: #f7f0e8; }
+.products-section { padding: 64px 0 56px; background: #2d3d35; }
+.products-section .section-head { margin-bottom: 32px; padding-bottom: 24px; border-bottom: 1px solid rgba(255, 249, 235, .22); }
+.products-section .eyebrow { color: #e9c89f; }
+.products-section .section-head h2 { color: #fff9ec; }
+.products-section .section-head .btn-outline { border-color: #e7d5b9; background: #f7e9d2; color: #302d27; }
+.products-section .section-head .btn-outline:hover { background: #fff9ec; }
+.products-section .product-card { overflow: hidden; border: 1px solid #f5e9d9; border-radius: 12px; background: #fffaf1; box-shadow: 0 12px 25px rgba(14, 27, 21, .12); }
+.products-section .product-visual { aspect-ratio: 1.03; border-radius: 0; }
+.products-section .product-info { padding: 16px 18px 18px; }
+.products-section .product-info h3 { min-height: 2.5em; margin: 8px 0 12px; }
+.products-section .product-card-add { border-color: #c55332; background: #c55332; color: #fff; font-weight: 700; }
+.products-section .product-card-add:hover { border-color: #a83e22; background: #a83e22; }
+.products-section .product-card-add:disabled { border-color: #d7cec1; background: #d7cec1; color: #574d42; }
+.products-section .product-card-feedback { color: #384c3f; }
+.products-section .products-image-note { margin: 18px 0 0; color: #dce5d9; font-size: .75rem; text-align: right; }
 .product-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
 .product-card { min-width: 0; display: flex; flex-direction: column; }
 .product-visual { aspect-ratio: .86; border-radius: var(--radius); position: relative; overflow: hidden; display: grid; place-items: center; cursor: pointer; }
