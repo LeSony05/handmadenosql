@@ -25,17 +25,16 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* Editorial Hero with Real Studio Photography */}
       <section className="hero">
         <div className="container hero-grid">
           <div className="hero-copy">
-            <span className="eyebrow">Thủ công Đà Lạt • Nguyên liệu chuẩn lô nhuộm</span>
+            <span className="eyebrow">Mây &amp; Len · Đà Lạt</span>
             <h1>
-              Len sợi mềm mại cho những món đồ <span className="scribble">thủ công tinh tế</span>.
+              Một cuộn len, <span className="scribble">ngàn ý tưởng.</span>
             </h1>
             <p>
-              Tuyển chọn 20 mẫu len sợi, bộ kit DIY và sản phẩm đan móc theo yêu cầu. Tính số cuộn
-              len tự động theo bảng màu và đặt cá nhân hóa ngay trên web.
+              Len sợi, bộ kit và món quà móc tay được chọn cho người thích tự làm.
+              Chọn màu, tính số cuộn cần dùng rồi bắt đầu ngay tại tiệm.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary" href="/products">
@@ -46,41 +45,19 @@ export default async function HomePage() {
               </a>
             </div>
             <div className="hero-metrics">
-              <div>
-                <strong>20+ mẫu</strong>
-                <span>Len sợi &amp; đồ handmade</span>
-              </div>
-              <div>
-                <strong>100% đồng bộ</strong>
-                <span>Mã lô nhuộm (Dye Lot)</span>
-              </div>
-              <div>
-                <strong>25 ký tự</strong>
-                <span>Thêu tên cá nhân hóa</span>
-              </div>
+              <span>Chọn theo lô nhuộm</span>
+              <span>Tính số cuộn tự động</span>
+              <span>Theo dõi đơn hàng</span>
             </div>
           </div>
 
-          <div className="hero-mosaic" aria-label="Ảnh chụp tham khảo về len và đồ thủ công">
+          <div className="hero-mosaic">
             <div className="hero-photo hero-photo-main">
               <img
                 src="/images/products/reference/merino-yarn.jpg"
                 alt="Các cuộn len nhiều màu đặt trên bàn gỗ"
               />
-            </div>
-            <div className="hero-photo-stack">
-              <div className="hero-photo hero-photo-sub">
-                <img
-                  src="/images/products/reference/crochet-rabbit.jpg"
-                  alt="Thỏ bông móc tay đặt cạnh cuộn len"
-                />
-              </div>
-              <div className="hero-photo hero-photo-sub">
-                <img
-                  src="/images/products/reference/crochet-bag.jpg"
-                  alt="Túi móc tay cạnh bó hoa"
-                />
-              </div>
+              <span>Ảnh chụp tham khảo</span>
             </div>
           </div>
         </div>

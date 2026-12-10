@@ -40,6 +40,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </a>
 
             <nav className="nav-links" aria-label="Điều hướng chính">
+              <a className="nav-link" href="/">
+                Trang chủ
+              </a>
               <a className="nav-link" href="/products">
                 Sản phẩm
               </a>

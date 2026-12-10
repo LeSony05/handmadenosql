@@ -65,8 +65,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
               <span>/</span>
               <span>Sản phẩm</span>
             </div>
-            <h1>Góc nguyên liệu xinh</h1>
-            <p>Chọn len sợi, bộ kit, dụng cụ hoặc món quà đan móc cho ý tưởng của bạn.</p>
+            <h1>Len, kit và đồ móc tay</h1>
+            <p>Chọn chất liệu, bảng màu và dụng cụ cho dự án tiếp theo của bạn.</p>
             <nav className="catalog-hero-categories" aria-label="Danh mục sản phẩm">
               <a href="/products?category=len-soi">Len sợi</a>
               <a href="/products?category=bo-kit-diy">Bộ kit DIY</a>
