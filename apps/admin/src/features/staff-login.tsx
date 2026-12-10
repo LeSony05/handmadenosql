@@ -42,12 +42,22 @@ export function StaffLogin({ allowArtisan = false, allowDelivery = false, onLogi
   }
 
   return (
-    <form className="admin-card" onSubmit={login}>
-      <h2>Đăng nhập {allowDelivery ? 'giao hàng' : allowArtisan ? 'xưởng' : 'quản trị'}</h2>
-      {error && <p role="alert">{error}</p>}
-      <label className="field">Email<input name="email" type="email" autoComplete="username" required /></label>
-      <label className="field">Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button className="btn btn-primary" type="submit" disabled={busy}>Đăng nhập</button>
-    </form>
+    <div className="staff-login-layout">
+      <div className="staff-login-intro">
+        <span className="staff-login-kicker">MÂY &amp; LEN / VẬN HÀNH</span>
+        <h1>Mọi công đoạn,<br />trong một nơi.</h1>
+        <p>Theo dõi sản phẩm, đơn hàng và giao hàng của cửa tiệm trong một không gian làm việc rõ ràng.</p>
+        <div className="staff-login-steps" aria-hidden="true"><span>01&nbsp; Sản phẩm</span><span>02&nbsp; Đơn hàng</span><span>03&nbsp; Giao hàng</span></div>
+      </div>
+      <form className="admin-card staff-login-card" onSubmit={login}>
+        <span className="eyebrow">Dành cho nhân sự cửa tiệm</span>
+        <h2>Đăng nhập {allowDelivery ? 'giao hàng' : allowArtisan ? 'xưởng' : 'quản trị'}</h2>
+        <p className="muted">Sử dụng tài khoản đã được cấp quyền để bắt đầu ca làm việc.</p>
+        {error && <p className="staff-login-error" role="alert">{error}</p>}
+        <label className="field">Email<input name="email" type="email" autoComplete="username" placeholder="ten@mayvalen.vn" required /></label>
+        <label className="field">Mật khẩu<input name="password" type="password" autoComplete="current-password" placeholder="Nhập mật khẩu" required /></label>
+        <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Đang đăng nhập...' : 'Đăng nhập'}</button>
+      </form>
+    </div>
   );
 }

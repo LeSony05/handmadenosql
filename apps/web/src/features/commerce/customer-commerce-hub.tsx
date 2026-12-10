@@ -580,14 +580,7 @@ export function CustomerCommerceHub({
         </div>
       ) : null}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="checkout-grid">
         <section className="surface" style={{ padding: '24px' }} aria-label="Giỏ hàng">
           <span className="eyebrow">Sản phẩm đã chọn</span>
           <h2>Giỏ hàng của bạn</h2>
@@ -694,14 +687,7 @@ export function CustomerCommerceHub({
         </section>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="checkout-grid">
         <section className="surface" style={{ padding: '24px' }} aria-label="Thanh toán">
           <span className="eyebrow">Thông tin giao hàng</span>
           <h2>Hoàn tất đơn hàng</h2>

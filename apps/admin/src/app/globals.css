@@ -212,3 +212,61 @@ h1, h2, h3, h4 {
   .admin-head { padding: 19px 18px; }
   .admin-head h1 { font-size: 1.45rem; }
 }
+
+/* Một hệ thị giác xuyên suốt các màn quản trị. */
+.admin-shell { background: #f3f0ea; }
+.admin-main { width: 100%; }
+.admin-head { background: #fffbf5; border-color: #e5dace; box-shadow: 0 8px 28px rgba(45, 35, 26, .05); }
+.admin-head::before { background: #d7a840; }
+.admin-head h1 { color: #242630; }
+.admin-card { background: #fffdf9; border-color: #e6ded3; box-shadow: 0 5px 22px rgba(45, 35, 26, .045); }
+.admin-card-head { padding-bottom: 12px; border-bottom: 1px solid #eee6dc; }
+.kpi-card { min-height: 136px; position: relative; overflow: hidden; background: #fffdf9; border-color: #e6ded3; box-shadow: 0 5px 22px rgba(45, 35, 26, .045); }
+.kpi-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: #d7a840; }
+.kpi-card:nth-child(2)::before { background: #d47855; }
+.kpi-card:nth-child(3)::before { background: #729a84; }
+.kpi-card:nth-child(4)::before { background: #8795aa; }
+.kpi-card:hover { border-color: #caa45a; box-shadow: 0 10px 24px rgba(45, 35, 26, .09); transform: translateY(-2px); }
+.kpi-value { font-size: clamp(1.45rem, 2vw, 1.9rem); letter-spacing: -.04em; }
+.table-wrap { border-color: #e6ded3; }
+.data-table th { background: #f5f0e8; color: #594f46; }
+.data-table th, .data-table td { border-bottom-color: #eee8df; }
+.data-table tbody tr:hover { background: #fdf8ef; }
+.admin-search, .field input, .field select, .field textarea { border-color: #dcd2c5; background: #fffefa; }
+.field input:focus, .field select:focus, .field textarea:focus, .admin-search:focus { border-color: #b68425; outline: 2px solid #f2d88b; outline-offset: 1px; }
+.mini-btn { min-height: 38px; background: #fffefa; }
+.mini-btn:hover { border-color: #bb9244; background: #fbf1dc; }
+.btn-outline { background: #fffefa; border-color: #dcd2c5; }
+.btn-outline:hover { background: #fbf1dc; border-color: #bb9244; }
+.btn-primary { min-height: 44px; box-shadow: 0 5px 14px rgba(142, 106, 27, .16); }
+.btn:disabled, .mini-btn:disabled { cursor: not-allowed; opacity: .55; transform: none; }
+
+.staff-login-layout { width: min(100%, 1100px); min-height: min(650px, calc(100vh - 160px)); margin: clamp(8px, 3vw, 36px) auto; display: grid; grid-template-columns: 1fr minmax(350px, .82fr); align-items: stretch; overflow: hidden; border: 1px solid #dcd1bf; border-radius: 24px; background: #fffdf9; box-shadow: 0 24px 70px rgba(31, 36, 48, .1); }
+.staff-login-intro { min-height: 460px; padding: clamp(34px, 5vw, 68px); display: flex; flex-direction: column; justify-content: center; color: #f9f1dc; background: #26313b; }
+.staff-login-kicker { margin-bottom: 36px; color: #e8c56f; font-size: .7rem; font-weight: 800; letter-spacing: .13em; }
+.staff-login-intro h1 { margin-bottom: 20px; color: #fff9e9; font-size: clamp(2.5rem, 4vw, 4.5rem); letter-spacing: -.055em; line-height: 1.08; }
+.staff-login-intro p { max-width: 390px; margin-bottom: 0; color: #d0d7d6; font-size: 1rem; }
+.staff-login-steps { margin-top: auto; padding-top: 44px; display: flex; flex-wrap: wrap; gap: 8px 18px; border-top: 1px solid rgba(255,255,255,.17); color: #e8c56f; font-size: .75rem; font-weight: 700; }
+.staff-login-card { align-self: center; width: min(100%, 450px); margin: 0 auto; padding: clamp(28px, 4vw, 48px); display: grid; gap: 18px; border: 0; background: transparent; box-shadow: none; }
+.staff-login-card h2 { margin: 0; font-size: clamp(1.7rem, 2.8vw, 2.25rem); }
+.staff-login-card > p.muted { margin: -7px 0 6px; }
+.staff-login-card .field { gap: 8px; color: #38332f; font-weight: 700; }
+.staff-login-card .field input { min-height: 50px; padding-inline: 15px; }
+.staff-login-card .btn { width: 100%; min-height: 50px; margin-top: 6px; border-radius: 10px; }
+.staff-login-error { margin: 0; padding: 11px 13px; border: 1px solid #efb7a7; border-radius: 10px; color: #9c301e; background: #fff2ee; }
+@media (max-width: 800px) {
+  .staff-login-layout { grid-template-columns: 1fr; min-height: 0; }
+  .staff-login-intro { min-height: 0; padding: 30px; }
+  .staff-login-kicker { margin-bottom: 15px; }
+  .staff-login-intro h1 { font-size: 2.2rem; }
+  .staff-login-steps { margin-top: 25px; padding-top: 16px; }
+  .staff-login-card { width: 100%; }
+}
+@media (max-width: 520px) {
+  .admin-main { padding: 16px 12px; }
+  .admin-head { padding: 18px; }
+  .staff-login-layout { margin: 0; border-radius: 18px; }
+  .staff-login-intro { padding: 25px; }
+  .staff-login-steps { display: none; }
+  .staff-login-card { padding: 26px 23px; }
+}
