@@ -62,7 +62,7 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
     const unauthenticated = await request(app.getHttpServer()).get('/api/v1/orders');
     expect(unauthenticated.status).toBe(401);
 
-    // 2. Guest cart + Merge into User cart in Redis (Stage 6)
+    // 2. Cart writes require a member; legacy guest carts can still be merged.
     const guestSessionId = `guest-${Date.now()}`;
     const guestAddRes = await request(app.getHttpServer())
       .post(`/api/v1/carts/guest/${guestSessionId}/items`)
@@ -71,9 +71,25 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
         quantity: 2,
       });
 
-    expect(guestAddRes.status).toBe(201);
-    expect(guestAddRes.body.redisKey).toBe(`cart:guest:${guestSessionId}`);
-    expect(guestAddRes.body.ttlSeconds).toBeGreaterThan(0);
+    expect(guestAddRes.status).toBe(401);
+    const guestPatchRes = await request(app.getHttpServer())
+      .patch(`/api/v1/carts/guest/${guestSessionId}/items`)
+      .send({ productSlug: 'len-milk-cotton-125g', quantity: 1 });
+    expect(guestPatchRes.status).toBe(401);
+    const guestDeleteRes = await request(app.getHttpServer())
+      .delete(`/api/v1/carts/guest/${guestSessionId}/items/len-milk-cotton-125g`);
+    expect(guestDeleteRes.status).toBe(401);
+    const unauthenticatedUserAdd = await request(app.getHttpServer())
+      .post(`/api/v1/carts/user/${userId}/items`)
+      .send({ productSlug: 'len-milk-cotton-125g', quantity: 1 });
+    expect(unauthenticatedUserAdd.status).toBe(401);
+    const userAddRes = await request(app.getHttpServer())
+      .post(`/api/v1/carts/user/${userId}/items`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ productSlug: 'len-milk-cotton-125g', quantity: 2 });
+    expect(userAddRes.status).toBe(201);
+    expect(userAddRes.body.redisKey).toBe(`cart:user:${userId}`);
+    expect(userAddRes.body.ttlSeconds).toBeGreaterThan(0);
 
     const mergeRes = await request(app.getHttpServer())
       .post('/api/v1/carts/merge')

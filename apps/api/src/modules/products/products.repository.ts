@@ -64,6 +64,22 @@ function toProductSummary(doc: Product & { _id: unknown }): ProductSummary {
     ratingAverage: Number(doc.ratingAverage ?? 4.9),
     ratingCount: Math.trunc(doc.ratingCount ?? 0),
     featured: Boolean(doc.featured),
+    variantOptions: Array.isArray(doc.variants) ? doc.variants.map(toProductVariant) : [],
+  };
+}
+
+function toProductVariant(variant: Product['variants'][number]) {
+  return {
+    sku: variant.sku,
+    color: variant.color,
+    colorHex: variant.colorHex,
+    material: variant.material,
+    weightOrSize: variant.weightOrSize,
+    dyeLot: variant.dyeLot,
+    leadTimeOverrideDays: variant.leadTimeOverrideDays,
+    priceVnd: Math.trunc(variant.priceVnd),
+    stock: Math.trunc(variant.stock),
+    lowStockThreshold: Math.trunc(variant.lowStockThreshold ?? 5),
   };
 }
 
@@ -83,20 +99,7 @@ function toProductDetail(
     attributes:
       doc.attributes && typeof doc.attributes === 'object' ? doc.attributes : undefined,
     kitResources: doc.kitResources,
-    variants: Array.isArray(doc.variants)
-      ? doc.variants.map((variant) => ({
-          sku: variant.sku,
-          color: variant.color,
-          colorHex: variant.colorHex,
-          material: variant.material,
-          weightOrSize: variant.weightOrSize,
-          dyeLot: variant.dyeLot,
-          leadTimeOverrideDays: variant.leadTimeOverrideDays,
-          priceVnd: Math.trunc(variant.priceVnd),
-          stock: Math.trunc(variant.stock),
-          lowStockThreshold: Math.trunc(variant.lowStockThreshold ?? 5),
-        }))
-      : [],
+    variants: Array.isArray(doc.variants) ? doc.variants.map(toProductVariant) : [],
     recentReviews: Array.isArray(doc.recentReviews) ? doc.recentReviews.slice(0, 3) : [],
     ratingBreakdown: doc.ratingBreakdown,
     updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : undefined,

@@ -8,6 +8,7 @@ import {
   getMemberSession,
   memberFetch,
   saveMemberSession,
+  safeReturnPath,
 } from '../../../features/commerce/storefront-session';
 
 const API_BASE =
@@ -113,6 +114,11 @@ export default function AccountPage() {
         body: JSON.stringify({ guestSessionId: getGuestSessionId(), userId: json.user.id }),
       }).catch(() => null);
       saveMemberSession(json as AuthSession);
+      const next = safeReturnPath(new URLSearchParams(window.location.search).get('next'));
+      if (next) {
+        window.location.assign(next);
+        return;
+      }
       setToken(json.accessToken);
       setUser(json.user);
       setPassword('');

@@ -6,6 +6,7 @@ import {
   Get,
   Headers,
   Inject,
+  UnauthorizedException,
   Param,
   Patch,
   Post,
@@ -34,21 +35,18 @@ export class CartsController {
   }
 
   @Post('guest/:sessionId/items')
-  async addGuestCartItem(@Param('sessionId') sessionId: string, @Body() body: unknown) {
-    return this.cartsService.upsertCartItem('guest', sessionId, body);
+  async addGuestCartItem() {
+    throw new UnauthorizedException('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.');
   }
 
   @Patch('guest/:sessionId/items')
-  async setGuestCartQuantity(@Param('sessionId') sessionId: string, @Body() body: unknown) {
-    return this.cartsService.setQuantity('guest', sessionId, body);
+  async setGuestCartQuantity() {
+    throw new UnauthorizedException('Vui lòng đăng nhập để thay đổi giỏ hàng.');
   }
 
   @Delete('guest/:sessionId/items/:productSlug')
-  async removeGuestCartItem(
-    @Param('sessionId') sessionId: string,
-    @Param('productSlug') productSlug: string,
-  ) {
-    return this.cartsService.removeCartItem('guest', sessionId, productSlug);
+  async removeGuestCartItem() {
+    throw new UnauthorizedException('Vui lòng đăng nhập để thay đổi giỏ hàng.');
   }
 
   @Get('user/:userId')

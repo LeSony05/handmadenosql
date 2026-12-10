@@ -1,20 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { ProductDetail, ProductSummary, ProductVariant } from '@handmade/shared-types';
-import { getGuestSessionId, getMemberSession, memberFetch } from '../commerce/storefront-session';
+import { formatVnd, type ProductDetail, type ProductSummary, type ProductVariant } from '@handmade/shared-types';
+import { memberFetch, requireCustomerSession } from '../commerce/storefront-session';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
 
 export function ProductCardAction({ product }: { product: ProductSummary }) {
-  const [variants, setVariants] = useState<ProductVariant[] | null>(null);
-  const [selectedSku, setSelectedSku] = useState('');
+  const [loadedVariants, setLoadedVariants] = useState<ProductVariant[] | null>(null);
+  const variants = loadedVariants ?? product.variantOptions?.filter((variant) => variant.stock > 0) ?? null;
+  const [selectedSku, setSelectedSku] = useState(() => product.variantOptions?.find((variant) => variant.stock > 0)?.sku ?? '');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
 
-  async function addItem(variantSku?: string) {
-    const session = getMemberSession();
-    const owner = session ? `user/${encodeURIComponent(session.user.id)}` : `guest/${getGuestSessionId()}`;
+  async function addItem(userId: string, variantSku?: string) {
+    const owner = `user/${encodeURIComponent(userId)}`;
     const response = await memberFetch(`${API_BASE}/carts/${owner}/items`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -26,15 +26,17 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
 
   async function handleAdd() {
     if (busy) return;
+    const session = requireCustomerSession(`/products/${encodeURIComponent(product.slug)}`);
+    if (!session) return;
     setBusy(true);
     setFeedback('');
     try {
       if (variants !== null) {
-        if (!selectedSku) {
-          setFeedback('Vui lòng chọn màu hoặc kích cỡ.');
+        if (product.variantOptions?.length && variants.length === 0) {
+          setFeedback('Sản phẩm hiện đã hết hàng.');
           return;
         }
-        await addItem(selectedSku);
+        await addItem(session.user.id, selectedSku || variants[0]?.sku);
         return;
       }
       const response = await fetch(`${API_BASE}/products/${encodeURIComponent(product.slug)}`, { cache: 'no-store' });
@@ -45,12 +47,9 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
         setFeedback('Sản phẩm hiện đã hết hàng.');
         return;
       }
-      if (available.length > 1) {
-        setVariants(available);
-        setFeedback('Chọn màu hoặc kích cỡ rồi bấm thêm vào giỏ.');
-        return;
-      }
-      await addItem(available[0]?.sku);
+      setLoadedVariants(available);
+      setSelectedSku(available[0]?.sku ?? '');
+      await addItem(session.user.id, available[0]?.sku);
     } catch (error) {
       setFeedback((error as Error).message);
     } finally {
@@ -59,11 +58,10 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
   }
 
   return <div className="product-card-action">
-    {variants && <label className="product-card-variant">Màu / kích cỡ
+    {variants && variants.length > 1 && <label className="product-card-variant">Màu / kích cỡ
       <select value={selectedSku} onChange={(event) => { setSelectedSku(event.target.value); setFeedback(''); }}>
-        <option value="">Chọn phiên bản</option>
         {variants.map((variant) => <option key={variant.sku} value={variant.sku}>
-          {variant.color} • {variant.weightOrSize}
+          {variant.color} • {variant.weightOrSize} • {formatVnd(variant.priceVnd)}
         </option>)}
       </select>
     </label>}

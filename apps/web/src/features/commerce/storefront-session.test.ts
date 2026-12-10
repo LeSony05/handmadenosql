@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthSession } from '@handmade/shared-types';
-import { getMemberSession, memberFetch, saveMemberSession } from './storefront-session';
+import { getMemberSession, memberFetch, safeReturnPath, saveMemberSession } from './storefront-session';
 
 const session: AuthSession = { accessToken: 'old-access', refreshToken: 'old-refresh', expiresInSeconds: 3600,
   user: { id: 'u1', fullName: 'Minh Anh', email: 'minh@example.invalid', role: 'customer', status: 'active' } };
@@ -18,5 +18,14 @@ describe('member session refresh', () => {
     expect(response.status).toBe(200);
     expect(getMemberSession()?.refreshToken).toBe('new-refresh');
     expect(new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get('Authorization')).toBe('Bearer new-access');
+  });
+});
+
+describe('login return path', () => {
+  it('accepts a product path and rejects external or malformed destinations', () => {
+    expect(safeReturnPath('/products/len-cotton')).toBe('/products/len-cotton');
+    expect(safeReturnPath('//example.com')).toBeNull();
+    expect(safeReturnPath('/\\example.com')).toBeNull();
+    expect(safeReturnPath('https://example.com')).toBeNull();
   });
 });

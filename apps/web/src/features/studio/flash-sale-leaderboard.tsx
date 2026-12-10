@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { formatVnd, type VisualTheme } from '@handmade/shared-types';
-import { getGuestSessionId, getMemberSession, memberFetch } from '@/features/commerce/storefront-session';
+import { getGuestSessionId, getMemberSession, memberFetch, requireCustomerSession } from '@/features/commerce/storefront-session';
 import { renderProductArtwork } from '@/features/catalog/product-card';
 
 const API_BASE =
@@ -100,7 +100,7 @@ export function FlashSaleLeaderboard() {
   }, []);
 
   async function handleClaimDeal(deal: FlashSaleItem) {
-    if (!getMemberSession()) { setNotice('Vui lòng đăng nhập để giữ suất ưu đãi.'); return; }
+    if (!requireCustomerSession('/#flash-sale')) return;
     setClaimingSlug(deal.slug);
     setNotice(null);
     const actor = getActorInfo();
@@ -119,11 +119,12 @@ export function FlashSaleLeaderboard() {
         return;
       }
 
-      await fetch(`${API_BASE}/carts/${actor.ownerPath}/items`, {
+      const cartRes = await memberFetch(`${API_BASE}/carts/${actor.ownerPath}/items`, {
         method: 'POST',
         headers: actor.headers,
         body: JSON.stringify({ productSlug: deal.slug, quantity: 1 }),
-      }).catch(() => undefined);
+      });
+      if (!cartRes.ok) throw new Error('Đã giữ suất ưu đãi, nhưng chưa thêm được vào giỏ. Vui lòng thử lại.');
 
       setNotice(
         `Đã giữ suất ưu đãi "${deal.name}" (${formatVnd(deal.salePriceVnd)}, còn ${claimData.remainingSlots} suất) và thêm vào giỏ hàng.`,

@@ -8,7 +8,7 @@ import {
   type ReviewSummary,
 } from '@handmade/shared-types';
 import { ProductCard } from './product-card';
-import { getGuestSessionId, getMemberSession, memberFetch } from '../commerce/storefront-session';
+import { getGuestSessionId, getMemberSession, memberFetch, requireCustomerSession } from '../commerce/storefront-session';
 
 const bundledKitGuides = new Map([
   ['bo-kit-moc-tulip', 'tulip'],
@@ -84,6 +84,8 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
 
   async function handleAddToCart() {
     if (!product || addingToCart) return;
+    const session = requireCustomerSession(`/products/${encodeURIComponent(product.slug)}`);
+    if (!session) return;
     const chosenVariant = product.variants[selectedVariantIndex];
     const availableStock = chosenVariant?.stock ?? product.stock;
     if (availableStock < 1 || quantity > Math.min(availableStock, 99)) {
@@ -103,14 +105,11 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
         : undefined;
 
     try {
-      const guestSessionId = getGuestSessionId();
-      const session = getMemberSession();
-      const owner = session ? `user/${encodeURIComponent(session.user.id)}` : `guest/${guestSessionId}`;
-      const res = await fetch(`${DEFAULT_API_BASE}/carts/${owner}/items`, {
+      const owner = `user/${encodeURIComponent(session.user.id)}`;
+      const res = await memberFetch(`${DEFAULT_API_BASE}/carts/${owner}/items`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(session ? { Authorization: `Bearer ${session.accessToken}` } : {}),
         },
         body: JSON.stringify({
           productSlug: product.slug,
@@ -126,7 +125,7 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          actorId: guestSessionId,
+          actorId: session.user.id,
           actionType: 'ADD_TO_CART',
           productSlug: product.slug,
           metadata: { quantity: String(quantity) },

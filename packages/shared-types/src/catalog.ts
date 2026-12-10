@@ -132,6 +132,7 @@ export const ProductSummarySchema = z.object({
   ratingAverage: z.number().min(0).max(5).default(4.9),
   ratingCount: z.number().int().nonnegative().default(0),
   featured: z.boolean().default(false),
+  variantOptions: z.array(ProductVariantSchema).optional(),
 });
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;
 

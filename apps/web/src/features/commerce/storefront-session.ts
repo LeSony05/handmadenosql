@@ -20,6 +20,19 @@ export function getMemberSession(): AuthSession | null {
   return stored && stored.refreshExpiresAt > Date.now() ? stored.session : null;
 }
 
+export function safeReturnPath(path: string | null): string | null {
+  if (!path || !path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /[\u0000-\u001f]/.test(path)) return null;
+  return path;
+}
+
+export function requireCustomerSession(returnTo: string): AuthSession | null {
+  const session = getMemberSession();
+  if (session?.user.role === 'customer') return session;
+  const destination = safeReturnPath(returnTo) ?? '/products';
+  window.location.assign(`/account?next=${encodeURIComponent(destination)}`);
+  return null;
+}
+
 export function saveMemberSession(session: AuthSession) {
   window.sessionStorage.setItem(memberKey, JSON.stringify({
     session, expiresAt: Date.now() + session.expiresInSeconds * 1000,

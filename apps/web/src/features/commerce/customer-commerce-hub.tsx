@@ -243,14 +243,14 @@ export function CustomerCommerceHub({
 
   async function changeQuantity(item: CartItemSnapshot, quantity: number) {
     if (changingCart || !guestSessionId) return;
+    if (!session) { setStatusMessage('Vui lòng đăng nhập để thay đổi giỏ hàng.'); return; }
     setChangingCart(true);
     try {
-      const owner = session ? `user/${encodeURIComponent(session.user.id)}` : `guest/${guestSessionId}`;
+      const owner = `user/${encodeURIComponent(session.user.id)}`;
       const response = await memberFetch(`${DEFAULT_API_BASE}/carts/${owner}/items`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          ...(session ? { Authorization: `Bearer ${session.accessToken}` } : {}),
         },
         body: JSON.stringify({
           productSlug: item.productSlug, variantSku: item.variantSku, quantity, customOptions: item.customOptions,
