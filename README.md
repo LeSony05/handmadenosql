@@ -24,8 +24,10 @@ Hệ thống thương mại điện tử chuyên về len sợi, dụng cụ đa
   - **Len sợi (`yarn`):** Quản lý mã lô nhuộm (*Dye Lot*), thành phần sợi, trọng lượng và tồn kho nguyên tử theo từng biến thể (`$elemMatch` + `$inc`).
   - **Đồ thủ công (`handmade`):** Biểu mẫu **Cá nhân hóa (Custom Options)** giới hạn tối đa 25 ký tự (thêu tên, phối màu, lời chúc).
   - **Dụng cụ (`tool`) & Bộ tự đan móc (`diy_kit`):** Thông số kích cỡ kim, độ khó và thời gian hoàn thiện.
-- **Catalog và cây danh mục MongoDB.** Trang `/products` tìm kiếm toàn văn, lọc và phân trang trên API. Admin `/categories` thiết lập cây danh mục và mẫu thuộc tính.
-- **Vòng đời đơn và phân quyền `customer`, `artisan`, `admin`.** Đơn custom đi qua `PENDING → CONFIRMED → CRAFTING → PACKAGING → SHIPPING → COMPLETED`. Đơn có sẵn chuyển thẳng từ xác nhận sang đóng gói. Hệ thống lưu tên thợ, mốc thời gian, ảnh tiến độ và mã vận đơn. Đơn đủ điều kiện có thể chuyển sang `CANCELLED`.
+- **Catalog và cây danh mục MongoDB.** Trang `/products` tìm kiếm toàn văn, lọc và phân trang trên API. Admin `/categories` hỗ trợ Thêm / Sửa / Xóa danh mục, thiết lập cây danh mục và mẫu thuộc tính.
+- **Đặt làm riêng & Cọc 50% (`/custom-orders` ↔ `/craft`):** Khách gửi yêu cầu (ràng buộc tối thiểu +3 ngày) → Admin lập báo giá → Khách chấp nhận và báo chuyển khoản cọc 50% → Admin xác nhận cọc để chuyển sang `IN_PRODUCTION` và tự tạo đơn hàng bên Kanban (thu COD 50% còn lại).
+- **Vòng đời đơn, phân quyền RBAC 5 vai trò & Thông báo Admin:** Phân quyền `owner`/`admin`, `order_staff`, `stock_staff`, `artisan`, `delivery`; thanh menu Admin hiển thị badge số đơn/việc chờ xử lý theo thời gian thực. Đơn custom đi qua `PENDING → CONFIRMED → CRAFTING → PACKAGING → SHIPPING → COMPLETED`.
+- **Kiểm soát nội bộ & Kho (`/audit`, `/inventory`, `/reports`):** Nhật ký thao tác nhạy cảm hiển thị chi tiết thay đổi bằng tiếng Việt; quản lý nhà cung cấp, phiếu nhập kho, giá vốn đầu kỳ, kiểm kê và báo cáo tài chính.
 - **Thanh toán COD và VNPAY Sandbox.** COD hoạt động mặc định. Sandbox cần mã merchant, khóa ký và URL IPN theo hướng dẫn nghiệm thu.
 - **Đánh giá sản phẩm theo Subset Pattern:** Nhúng 3 đánh giá mới nhất (`recentReviews` với `$push` / `$sort` / `$slice: 3`) trực tiếp trong tài liệu sản phẩm và đồng bộ điểm trung bình.
 - **4 MongoDB Aggregation Pipelines phục vụ quản trị:** Doanh thu & đơn hàng, thống kê sản phẩm/kho theo danh mục, top sản phẩm bán chạy và đồng bộ điểm đánh giá (`$merge`).

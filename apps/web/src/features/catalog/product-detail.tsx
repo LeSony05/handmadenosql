@@ -8,7 +8,8 @@ import {
   type ReviewSummary,
 } from '@handmade/shared-types';
 import { ProductCard } from './product-card';
-import { getGuestSessionId, getMemberSession, memberFetch, requireCustomerSession } from '../commerce/storefront-session';
+import { getGuestSessionId, getMemberSession, memberFetch } from '../commerce/storefront-session';
+import { LoginRequiredNotice } from '../commerce/login-required-notice';
 
 const bundledKitGuides = new Map([
   ['bo-kit-moc-tulip', 'tulip'],
@@ -18,7 +19,7 @@ const bundledKitGuides = new Map([
 ]);
 
 const DEFAULT_API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 export interface ProductDetailProps {
   product: ProductDetailDto | null;
@@ -33,6 +34,7 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<DetailTabKey>('description');
   const [cartFeedback, setCartFeedback] = useState<string | null>(null);
+  const [requiresLogin, setRequiresLogin] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
   const [wishlisted, setWishlisted] = useState(false);
   const [liveReviews, setLiveReviews] = useState<ReviewSummary[]>([]);
@@ -84,11 +86,16 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
 
   async function handleAddToCart() {
     if (!product || addingToCart) return;
-    const session = requireCustomerSession(`/products/${encodeURIComponent(product.slug)}`);
-    if (!session) return;
+    const session = getMemberSession();
+    if (session?.user.role !== 'customer') {
+      setCartFeedback(null);
+      setRequiresLogin(true);
+      return;
+    }
+    setRequiresLogin(false);
     const chosenVariant = product.variants[selectedVariantIndex];
     const availableStock = chosenVariant?.stock ?? product.stock;
-    if (availableStock < 1 || quantity > Math.min(availableStock, 99)) {
+    if (availableStock < 1 || quantity > Math.min(product.stock, availableStock, 99)) {
       setCartFeedback('Số lượng chọn vượt quá số hàng hiện có.');
       return;
     }
@@ -177,7 +184,7 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
   const videoUrl = kitLink(product.kitResources?.videoUrl, 'mp4');
   const activeVariant = product.variants[selectedVariantIndex];
   const displayPriceVnd = activeVariant ? activeVariant.priceVnd : product.priceVnd;
-  const displayStock = activeVariant ? activeVariant.stock : product.stock;
+  const displayStock = Math.min(product.stock, activeVariant?.stock ?? product.stock);
   const maxQuantity = Math.min(displayStock, 99);
   const formattedPrice = formatVnd(displayPriceVnd);
   const productImages = Array.from(new Set([...(product.imageUrls ?? []), product.imageUrl].filter((url): url is string => Boolean(url))));
@@ -268,7 +275,7 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                       className={`chip ${index === selectedVariantIndex ? 'active' : ''}`}
                       aria-pressed={index === selectedVariantIndex}
                       disabled={variant.stock < 1}
-                      onClick={() => { setSelectedVariantIndex(index); setQuantity(1); setCartFeedback(null); }}
+                      onClick={() => { setSelectedVariantIndex(index); setQuantity(1); setCartFeedback(null); setRequiresLogin(false); }}
                     >
                       {variant.color} • {variant.weightOrSize}
                     </button>
@@ -409,6 +416,10 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                 {wishlisted ? 'Đã yêu thích' : 'Yêu thích'}
               </button>
             </div>
+            {maxQuantity > 0 && <p className="detail-quantity-limit" aria-live="polite">
+              Tối đa {maxQuantity} sản phẩm cho phân loại này.
+            </p>}
+            {requiresLogin && <LoginRequiredNotice returnTo={`/products/${encodeURIComponent(product.slug)}`} />}
             {cartFeedback ? (
               <div
                 role="status"
@@ -427,9 +438,9 @@ export function ProductDetail({ product, missingSlug }: ProductDetailProps) {
                 }}
               >
                 <span>{cartFeedback}</span>
-                <a href="/cart" style={{ textDecoration: 'underline', whiteSpace: 'nowrap' }}>
+                {cartFeedback.startsWith('Đã thêm ') && <a href="/cart" style={{ textDecoration: 'underline', whiteSpace: 'nowrap' }}>
                   Xem giỏ hàng →
-                </a>
+                </a>}
               </div>
             ) : null}
 

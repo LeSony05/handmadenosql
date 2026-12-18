@@ -3,7 +3,7 @@
 import React, { useState, type ReactNode } from 'react';
 
 export function CatalogFilterShell({ activeCount, children }: { activeCount: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(activeCount > 0);
 
   return <div className="catalog-filter-shell">
     <button type="button" className="catalog-filter-toggle" aria-controls="catalog-filter-fields"

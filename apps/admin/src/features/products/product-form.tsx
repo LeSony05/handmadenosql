@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { resolveAdminImageUrl, useAdminWebUrl } from '../admin-web-url';
 import {
   CreateProductInputSchema,
   type CategorySummary,
@@ -23,7 +24,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 export interface ProductFormProps {
   initialProduct?: ProductSummary | ProductDetail | null;
   categories?: CategorySummary[];
-  onSubmit: (payload: CreateProductInput) => void | Promise<void>;
+  onSubmit: (payload: CreateProductInput & { changeReason?: string }) => void | Promise<void>;
   onCancel?: () => void;
   accessToken?: string;
 }
@@ -33,7 +34,18 @@ const defaultVariant: VariantFields = {
   sku: '', color: 'Cam san hô', weightOrSize: '125g', stock: '24', priceVnd: '',
 };
 
+function ProductImagePreview({ url, index, webUrl }: { url: string; index: number; webUrl: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = resolveAdminImageUrl(url, webUrl);
+  return src && !failed ? <img src={src} alt={`Ảnh sản phẩm ${index + 1}`} width={100} height={100}
+    style={{ objectFit: 'cover' }} onError={() => setFailed(true)} />
+    : <div role="img" aria-label={`Ảnh sản phẩm ${index + 1} không tải được`}
+      style={{ width: 100, height: 100, display: 'grid', placeItems: 'center', textAlign: 'center', fontSize: 12,
+        border: '1px solid var(--line)', borderRadius: 8, color: 'var(--muted)' }}>Ảnh không tải được</div>;
+}
+
 export function ProductForm({ initialProduct, categories, onSubmit, onCancel, accessToken }: ProductFormProps) {
+  const webUrl = useAdminWebUrl();
   const [code, setCode] = useState(initialProduct?.code ?? '');
   const [slug, setSlug] = useState(initialProduct?.slug ?? '');
   const [name, setName] = useState(initialProduct?.name ?? '');
@@ -42,6 +54,7 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel, ac
     initialProduct ? String(initialProduct.priceVnd) : '',
   );
   const [stockInput, setStockInput] = useState(initialProduct ? String(initialProduct.stock) : '');
+  const [changeReason, setChangeReason] = useState('');
   const [lowStockInput, setLowStockInput] = useState(String(initialProduct?.lowStockThreshold ?? 5));
   const [status, setStatus] = useState<ProductStatus>(initialProduct?.status ?? 'active');
   const [imageUrls, setImageUrls] = useState<string[]>(initialProduct?.imageUrls ?? (initialProduct?.imageUrl ? [initialProduct.imageUrl] : []));
@@ -138,7 +151,11 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel, ac
       return;
     }
 
-    await onSubmit(parsed.data);
+    if (initialProduct && changeReason.trim().length < 10) {
+      setErrorMessage('Cần ghi lý do chỉnh sửa tối thiểu 10 ký tự');
+      return;
+    }
+    await onSubmit({ ...parsed.data, ...(initialProduct ? { changeReason: changeReason.trim() } : {}) });
   }
 
   function editVariant(index: number, changes: Partial<VariantFields>) {
@@ -311,8 +328,7 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel, ac
             onDragStart={(event) => event.dataTransfer.setData('text/plain', String(index))}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => { event.preventDefault(); moveImage(Number(event.dataTransfer.getData('text/plain')), index); }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt={`Ảnh sản phẩm ${index + 1}`} width={100} height={100} style={{ objectFit: 'cover' }} />
+            <ProductImagePreview url={url} index={index} webUrl={webUrl} />
             <div><button type="button" className="mini-btn" onClick={() => moveImage(index, 0)} disabled={index === 0}>Ảnh bìa</button>
               <button type="button" className="mini-btn" onClick={() => setImageUrls((current) => current.filter((_, id) => id !== index))}>Xóa</button></div>
           </div>)}
@@ -345,6 +361,9 @@ export function ProductForm({ initialProduct, categories, onSubmit, onCancel, ac
         Thêm biến thể
       </button>
 
+      {initialProduct && <label className="field">Lý do chỉnh sửa giá, tồn kho hoặc thông tin sản phẩm
+        <input value={changeReason} onChange={(event) => setChangeReason(event.target.value)} minLength={10} maxLength={500} required />
+      </label>}
       <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
         <button type="submit" className="btn btn-primary">
           {initialProduct ? 'Cập nhật sản phẩm' : 'Lưu sản phẩm'}

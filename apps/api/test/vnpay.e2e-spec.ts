@@ -13,6 +13,7 @@ import { Product } from '../src/modules/products/product.schema.js';
 import { Voucher } from '../src/modules/vouchers/voucher.schema.js';
 import { VnpayExpiryWorker } from '../src/modules/orders/vnpay-expiry.worker.js';
 import { EmailLog } from '../src/modules/notifications/email-log.schema.js';
+import { PaymentTransaction } from '../src/modules/orders/payment-transaction.schema.js';
 
 const secret = 'vnpay-e2e-secret';
 const tmnCode = 'DEMOV210';
@@ -29,6 +30,7 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
   let orders: Model<Order>;
   let vouchers: Model<Voucher>;
   let emailLogs: Model<EmailLog>;
+  let transactions: Model<PaymentTransaction>;
   let customerToken: string;
   let adminToken: string;
 
@@ -44,7 +46,8 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
     orders = app.get<Model<Order>>(getModelToken(Order.name));
     vouchers = app.get<Model<Voucher>>(getModelToken(Voucher.name));
     emailLogs = app.get<Model<EmailLog>>(getModelToken(EmailLog.name));
-    await Promise.all([products.init(), orders.init(), vouchers.init()]);
+    transactions = app.get<Model<PaymentTransaction>>(getModelToken(PaymentTransaction.name));
+    await Promise.all([products.init(), orders.init(), vouchers.init(), transactions.init()]);
     const customer = await request(app.getHttpServer()).post('/api/v1/auth/register').send({
       fullName: 'Người mua VNPAY', email: `vnpay-${randomUUID()}@example.invalid`, password: 'test-only-1234',
     });
@@ -183,5 +186,18 @@ describe('VNPAY IPN, querydr and expiry on handmade_test', () => {
     expect((await app.get(VnpayExpiryWorker).runOnce()).expired).toBe(0);
     expect(await orders.findById(order.id).lean()).toMatchObject({ status: 'CONFIRMED', paymentStatus: 'PAID', inventoryRestored: false });
     expect((await products.findOne({ slug: order.slug }).lean())?.stock).toBe(0);
+  });
+
+  it('records late paid money after cancellation without reopening the order or taking stock again', async () => {
+    const order = await checkout();
+    await orders.updateOne({ _id: order.id }, { $set: { status: 'CANCELLED', paymentStatus: 'EXPIRED', inventoryRestored: true } });
+    await products.updateOne({ slug: order.slug }, { $set: { stock: 1 } });
+    const query = signedIpn(order.id, order.amount);
+    expect((await ipn(query)).body.RspCode).toBe('00');
+    expect((await ipn(query)).body.RspCode).toBe('02');
+    expect(await orders.findById(order.id).lean()).toMatchObject({ status: 'CANCELLED', paymentStatus: 'PAID',
+      paymentException: 'LATE_PAID_REFUND_PENDING', inventoryRestored: true });
+    expect((await products.findOne({ slug: order.slug }).lean())?.stock).toBe(1);
+    expect(await transactions.countDocuments({ orderCode: order.orderCode, result: 'LATE_PAID' })).toBe(1);
   });
 });

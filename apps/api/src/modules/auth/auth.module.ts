@@ -4,6 +4,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService, hashPassword, verifyPassword } from './auth.service.js';
 import { User, UserSchema } from './user.schema.js';
 import { AuthMailService } from './auth-mail.service.js';
+import { EmailLoginService } from './email-login.service.js';
 import { loadEnvironment } from '../../config/environment.js';
 import { RedisModule } from '../../database/redis/redis.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
@@ -24,6 +25,7 @@ import {
     },
     AuthService,
     AuthMailService,
+    EmailLoginService,
   ],
   exports: [AuthService, USERS_REPOSITORY],
 })
@@ -47,7 +49,7 @@ export class AuthModule implements OnModuleInit {
           email,
           passwordHash: hashPassword(password),
           phone: '0901234567',
-          role: 'admin',
+          role: 'owner',
         });
       } else if (!production && !verifyPassword(password, existingAdmin.passwordHash)) {
         await this.usersRepository.updateUser(existingAdmin.id, { passwordHash: hashPassword(password), incrementTokenVersion: true });

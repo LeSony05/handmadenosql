@@ -9,12 +9,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApiApp } from '../src/main.js';
 import { Product } from '../src/modules/products/product.schema.js';
+import { ProviderEmailTransport } from '../src/modules/notifications/email.service.js';
 
 describe('Shop delivery staff permissions and handoff on handmade_test', () => {
   let app: INestApplication;
   let products: Model<Product>;
   let adminToken: string;
   let customerToken: string;
+  let customerEmail: string;
   let driverToken: string;
   let otherDriverToken: string;
   let driverId: string;
@@ -33,8 +35,9 @@ describe('Shop delivery staff permissions and handoff on handmade_test', () => {
     });
     expect(admin.status).toBe(201);
     adminToken = `Bearer ${admin.body.accessToken as string}`;
+    customerEmail = `delivery-customer-${randomUUID()}@example.invalid`;
     const customer = await request(server).post('/api/v1/auth/register').send({
-      fullName: 'Khách giao hàng', email: `delivery-customer-${randomUUID()}@example.invalid`, password: 'test-only-1234',
+      fullName: 'Khách giao hàng', email: customerEmail, password: 'test-only-1234',
     });
     customerToken = `Bearer ${customer.body.accessToken as string}`;
     async function driver(name: string) {
@@ -111,7 +114,13 @@ describe('Shop delivery staff permissions and handoff on handmade_test', () => {
       .set('Authorization', driverToken).send({ action: 'DELIVERED', receivedBy: 'Người nhận', codCollectedVnd: due });
     expect(delivered.status).toBe(200);
     expect(delivered.body).toMatchObject({ status: 'DELIVERED', codStatus: 'COLLECTED_BY_CARRIER' });
-    const tracking = await request(server).get(`/api/v1/nosql-lab/orders/track/${code}?phoneLast4=4567`);
+    await request(server).post('/api/v1/nosql-lab/orders/track/request')
+      .send({ orderCode: code, email: customerEmail });
+    const otp = app.get(ProviderEmailTransport).testOutbox.at(-1)!.text.match(/:\s*([0-9]{6})\./)?.[1];
+    const lookup = await request(server).post('/api/v1/nosql-lab/orders/track/verify')
+      .send({ orderCode: code, email: customerEmail, otp });
+    const tracking = await request(server).get(`/api/v1/nosql-lab/orders/track/${code}`)
+      .set('x-order-lookup-token', lookup.body.token as string);
     expect(tracking.status).toBe(200);
     expect(tracking.body.shipping.trackingEvents.map((event: { status: string }) => event.status))
       .toEqual(expect.arrayContaining(['SHIPPING', 'DELIVERED']));
@@ -154,7 +163,8 @@ describe('Shop delivery staff permissions and handoff on handmade_test', () => {
     expect(failed.body).toMatchObject({ status: 'DELIVERY_FAILED',
       shipping: { lastDeliveryFailureReason: 'Không liên lạc được với khách' } });
     expect((await request(server).patch(`/api/v1/orders/${nextCode}/status`)
-      .set('Authorization', adminToken).send({ status: 'SHIPPING' })).status).toBe(200);
+      .set('Authorization', adminToken).send({ status: 'SHIPPING', redeliveryCustomerConfirmed: true,
+        redeliveryScheduledFor: new Date(Date.now() + 86_400_000).toISOString(), redeliveryFeeVnd: 0 })).status).toBe(200);
     const detail = await request(server).get(`/api/v1/orders/${nextCode}`).set('Authorization', adminToken);
     expect((await request(server).patch(`/api/v1/delivery/orders/${nextCode}/action`)
       .set('Authorization', otherDriverToken).send({ action: 'DELIVERED', receivedBy: 'Người nhận',

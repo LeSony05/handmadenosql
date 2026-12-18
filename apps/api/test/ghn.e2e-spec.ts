@@ -42,7 +42,8 @@ describe('GHN webhook on handmade_test', () => {
   });
   function event(status: string, time: string) { return { ShopID: 12345, OrderCode: trackingNumber,
     ClientOrderCode: orderCode, Type: 'switch_status', Time: time, Status: status,
-    Description: status, Reason: status === 'delivery_fail' ? 'Không liên hệ được' : '' }; }
+    Description: status, Reason: status === 'delivery_fail' ? 'Không liên hệ được' : '',
+    ...(status === 'delivered' ? { CODAmount: 130000 } : {}) }; }
   function post(body: object, token = 'test-only-webhook-secret') {
     return request(app.getHttpServer()).post('/api/v1/shipping/webhooks/ghn').set('x-ghn-webhook-token', token).send(body);
   }

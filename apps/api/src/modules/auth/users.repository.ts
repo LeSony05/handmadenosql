@@ -24,6 +24,8 @@ export interface StoredRefreshSession {
 }
 
 export interface UsersRepositoryPort {
+  createMfaChallenge?(challenge: { challengeId: string; userId: string; codeHash: string; expiresAt: Date }): Promise<void>;
+  consumeMfaChallenge?(challengeId: string, codeHash: string): Promise<string | null>;
   findByEmail(email: string): Promise<StoredUserRecord | null>;
   findById(id: string): Promise<StoredUserRecord | null>;
   findAll(): Promise<UserProfile[]>;
@@ -76,12 +78,31 @@ export class MongooseUsersRepository implements UsersRepositoryPort, OnModuleIni
     return this.userModel.db.collection<StoredRefreshSession>('auth_refresh_sessions');
   }
 
+  private get mfaChallenges() {
+    return this.userModel.db.collection<{ challengeId: string; userId: string; codeHash: string;
+      expiresAt: Date; attempts: number }>('auth_mfa_challenges');
+  }
+
   async onModuleInit(): Promise<void> {
     await Promise.all([
       this.sessions.createIndex({ jti: 1 }, { unique: true }),
       this.sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       this.sessions.createIndex({ userId: 1, revokedAt: 1 }),
+      this.mfaChallenges.createIndex({ challengeId: 1 }, { unique: true }),
+      this.mfaChallenges.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     ]);
+  }
+
+  async createMfaChallenge(challenge: { challengeId: string; userId: string; codeHash: string; expiresAt: Date }): Promise<void> {
+    await this.mfaChallenges.insertOne({ ...challenge, attempts: 0 });
+  }
+
+  async consumeMfaChallenge(challengeId: string, codeHash: string): Promise<string | null> {
+    const attempted = await this.mfaChallenges.findOneAndUpdate({ challengeId, expiresAt: { $gt: new Date() },
+      attempts: { $lt: 5 } }, { $inc: { attempts: 1 } }, { returnDocument: 'before' });
+    if (!attempted || attempted.codeHash !== codeHash) return null;
+    const consumed = await this.mfaChallenges.findOneAndDelete({ challengeId, codeHash });
+    return consumed?.userId ?? null;
   }
 
   async updateUser(id: string, patch: Partial<Pick<StoredUserRecord, 'passwordHash' | 'emailVerified' | 'emailVerificationTokenHash' | 'emailVerificationExpiresAt' | 'passwordResetTokenHash' | 'passwordResetExpiresAt'>> & { incrementTokenVersion?: boolean }) {

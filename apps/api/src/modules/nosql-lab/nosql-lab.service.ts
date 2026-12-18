@@ -4,9 +4,15 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   OnModuleDestroy,
+  OnModuleInit,
+  ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Client as CassandraClient } from 'cassandra-driver';
 import { Types, type Connection } from 'mongoose';
@@ -14,8 +20,10 @@ import neo4j, { type Driver } from 'neo4j-driver';
 import { loadEnvironment } from '../../config/environment.js';
 import {
   REDIS_KV_STORE,
+  RedisKeyValueService,
   type RedisKeyValueStorePort,
 } from '../../database/redis/redis-kv.service.js';
+import { ProviderEmailTransport } from '../notifications/email.service.js';
 import {
   CASSANDRA_ACTIVITY_TABLE,
   CASSANDRA_KEYSPACE,
@@ -103,7 +111,7 @@ export interface LeaderboardItemDto {
 }
 
 @Injectable()
-export class NosqlLabService implements OnModuleDestroy {
+export class NosqlLabService implements OnModuleInit, OnModuleDestroy {
   private neo4jDriver: Driver | null = null;
   private cassandraClient: CassandraClient | null = null;
 
@@ -114,7 +122,19 @@ export class NosqlLabService implements OnModuleDestroy {
     private readonly productsRepository: ProductsRepositoryPort,
     @InjectConnection()
     private readonly mongoConnection: Connection,
+    @Inject(RedisKeyValueService)
+    private readonly rateLimiter: RedisKeyValueService,
+    @Inject(ProviderEmailTransport)
+    private readonly emailTransport: ProviderEmailTransport,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    await Promise.all([
+      this.mongoConnection.collection('order_lookup_challenges').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      this.mongoConnection.collection('order_lookup_sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      this.mongoConnection.collection('order_lookup_sessions').createIndex({ tokenHash: 1 }, { unique: true }),
+    ]);
+  }
 
   private getNeo4jDriver(): Driver | null {
     if (this.neo4jDriver) return this.neo4jDriver;
@@ -383,21 +403,92 @@ export class NosqlLabService implements OnModuleDestroy {
     return { redisKey: key, wishlisted, slugs, count: slugs.length };
   }
 
-  async trackOrderPublic(orderCode: string, phoneLast4?: string, email?: string) {
+  private lookupHash(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
+  }
+
+  private lookupOtpHash(orderCode: string, email: string, otp: string): string {
+    const pepper = loadEnvironment().jwtSecret ?? 'may-va-len-development-only';
+    return this.lookupHash(`${orderCode.toUpperCase()}\0${email.toLowerCase()}\0${otp}\0${pepper}`);
+  }
+
+  private async limitLookup(key: string, max: number): Promise<void> {
+    const { count } = await this.rateLimiter.incrementWindow(`order-lookup:${this.lookupHash(key)}`, 15 * 60);
+    if (count > max) throw new HttpException('Vui lòng thử lại sau', HttpStatus.TOO_MANY_REQUESTS);
+  }
+
+  async requestOrderLookup(orderCode: string, email: string, ip: string) {
+    const code = orderCode.trim().toUpperCase();
+    const contact = email.trim().toLowerCase();
+    await this.limitLookup(`request:ip:${ip}`, 30);
+    await this.limitLookup(`request:${ip}:${code}:${contact}`, 5);
+    const generic = { message: 'Nếu thông tin phù hợp, mã xác thực đã được gửi đến email đặt hàng.' };
+    const doc = await this.mongoConnection.collection('don_hang').findOne({
+      orderCode: { $regex: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+    });
+    if (!doc || String(doc['customerEmail'] ?? '').toLowerCase() !== contact) return generic;
+    if (loadEnvironment().emailProvider === 'console' && process.env.NODE_ENV !== 'test') {
+      throw new ServiceUnavailableException('Chưa cấu hình dịch vụ gửi email. Vui lòng đăng nhập để xem đơn của bạn hoặc liên hệ cửa hàng.');
+    }
+    const otp = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const id = this.lookupHash(`${code}\0${contact}`);
+    await this.mongoConnection.collection('order_lookup_challenges').replaceOne({ _id: id as never }, {
+      _id: id as never, orderCode: code, email: contact,
+      otpHash: this.lookupOtpHash(code, contact, otp), attempts: 0,
+      expiresAt: new Date(Date.now() + 10 * 60_000),
+    }, { upsert: true });
+    try {
+      await this.emailTransport.send({
+        to: contact, subject: `Mã xác thực đơn ${code} · Mây & Len`,
+        text: `Mã xác thực tra cứu đơn ${code}: ${otp}. Mã có hiệu lực 10 phút. Nếu bạn không yêu cầu, hãy bỏ qua email này.`,
+        html: `<p>Mã xác thực tra cứu đơn ${code}: <strong>${otp}</strong>.</p><p>Mã có hiệu lực 10 phút.</p>`,
+      });
+    } catch {
+      await this.mongoConnection.collection('order_lookup_challenges').deleteOne({ _id: id as never });
+      throw new ServiceUnavailableException('Không gửi được mã xác thực. Vui lòng thử lại sau.');
+    }
+    return generic;
+  }
+
+  async verifyOrderLookup(orderCode: string, email: string, otp: string, ip: string) {
+    const code = orderCode.trim().toUpperCase();
+    const contact = email.trim().toLowerCase();
+    await this.limitLookup(`verify:ip:${ip}`, 30);
+    await this.limitLookup(`verify:${ip}:${code}:${contact}`, 8);
+    const id = this.lookupHash(`${code}\0${contact}`);
+    const challenge = await this.mongoConnection.collection('order_lookup_challenges').findOneAndUpdate(
+      { _id: id as never, expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } },
+      { $inc: { attempts: 1 } }, { returnDocument: 'before' },
+    );
+    const expected = Buffer.from(this.lookupOtpHash(code, contact, otp), 'hex');
+    const actual = Buffer.from(String(challenge?.['otpHash'] ?? ''), 'hex');
+    if (!challenge || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      throw new UnauthorizedException('Mã xác thực không hợp lệ hoặc đã hết hạn');
+    }
+    const consumed = await this.mongoConnection.collection('order_lookup_challenges').findOneAndDelete({
+      _id: id as never, otpHash: challenge['otpHash'],
+    });
+    if (!consumed) throw new UnauthorizedException('Mã xác thực không hợp lệ hoặc đã hết hạn');
+    const token = randomBytes(32).toString('base64url');
+    await this.mongoConnection.collection('order_lookup_sessions').insertOne({
+      tokenHash: this.lookupHash(token), orderCode: code, expiresAt: new Date(Date.now() + 15 * 60_000),
+    });
+    return { token, expiresInSeconds: 15 * 60 };
+  }
+
+  async trackOrderPublic(orderCode: string, token?: string) {
     const code = orderCode.trim();
     if (!code) throw new BadRequestException('Vui lòng nhập mã đơn hàng');
+    if (!token || token.length > 256) throw new UnauthorizedException('Cần xác thực trước khi tra cứu');
+    const session = await this.mongoConnection.collection('order_lookup_sessions').findOne({
+      tokenHash: this.lookupHash(token), orderCode: code.toUpperCase(), expiresAt: { $gt: new Date() },
+    });
+    if (!session) throw new UnauthorizedException('Phiên tra cứu đã hết hạn');
     const ordersCol = this.mongoConnection.collection('don_hang');
     const doc = await ordersCol.findOne({
       orderCode: { $regex: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     });
-    if (!doc) {
-      throw new NotFoundException(`Không tìm thấy đơn hàng với mã "${code}"`);
-    }
-    const orderPhone = String((doc['shippingAddress'] as Record<string, unknown> | undefined)?.['phone'] ?? '');
-    const orderEmail = String(doc['customerEmail'] ?? '').toLowerCase();
-    if ((!phoneLast4 || !orderPhone.endsWith(phoneLast4)) && (!email || orderEmail !== email.toLowerCase())) {
-      throw new NotFoundException('Không tìm thấy đơn hàng');
-    }
+    if (!doc) throw new NotFoundException('Không tìm thấy đơn hàng');
     return {
       orderCode: String(doc['orderCode']),
       status: String(doc['status'] ?? 'PENDING'),
@@ -424,6 +515,7 @@ export class NosqlLabService implements OnModuleDestroy {
       items: Array.isArray(doc['items'])
         ? (doc['items'] as Array<Record<string, unknown>>).map((it) => ({
             productName: String(it['productName'] ?? it['name'] ?? 'Sản phẩm Mây & Len'),
+            productSlug: String(it['productSlug'] ?? ''),
             quantity: Number(it['quantity'] ?? 1),
             unitPriceVnd: Number(it['unitPriceVnd'] ?? 0),
             variantLabel: String(it['variantLabel'] ?? ''),
@@ -551,30 +643,38 @@ export class NosqlLabService implements OnModuleDestroy {
     }));
   }
 
-  async updateUserRole(userId: string, role: string) {
-    if (!['customer', 'artisan', 'delivery', 'admin'].includes(role)) {
-      throw new BadRequestException('Vai trò phải là customer, artisan, delivery hoặc admin');
+  async updateUserRole(userId: string, role: string, actorId: string) {
+    if (!['customer', 'artisan', 'delivery', 'order_staff', 'stock_staff'].includes(role)) {
+      throw new BadRequestException('Vai trò không hợp lệ');
     }
     const usersCol = this.mongoConnection.collection('nguoi_dung');
     const filter = Types.ObjectId.isValid(userId)
       ? { _id: new Types.ObjectId(userId) }
       : { _id: userId as unknown as Types.ObjectId };
-    const existing = await usersCol.findOne(filter);
-    if (!existing) {
-      throw new NotFoundException('Không tìm thấy tài khoản người dùng');
+    const session = await this.mongoConnection.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const existing = await usersCol.findOne(filter, { session });
+        if (!existing) throw new NotFoundException('Không tìm thấy tài khoản người dùng');
+        const beforeRole = String(existing['role'] ?? 'customer');
+        if (beforeRole === 'admin' || beforeRole === 'owner') {
+          throw new ForbiddenException('Không thể hạ quyền quản trị viên; cần quy trình chuyển giao chủ shop riêng');
+        }
+        if (beforeRole === role) return { id: userId, role, updated: false };
+        const changed = await usersCol.updateOne({ ...filter, role: beforeRole },
+          { $set: { role }, $inc: { tokenVersion: 1 } }, { session });
+        if (changed.modifiedCount !== 1) throw new ConflictException('Vai trò đã thay đổi, hãy tải lại');
+        await this.mongoConnection.collection('auth_refresh_sessions').updateMany(
+          { userId, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } }, { session });
+        await this.mongoConnection.collection('business_audit').insertOne({
+          action: 'USER_ROLE_CHANGED', actorId, targetType: 'user', targetId: userId,
+          before: { role: beforeRole }, after: { role }, reason: 'Thay đổi vai trò từ quản trị', at: new Date(),
+        }, { session });
+        return { id: userId, role, updated: true };
+      });
+    } finally {
+      await session.endSession();
     }
-    // Single-admin invariant: admin cannot be demoted or duplicated
-    if (String(existing['role']) === 'admin') {
-      throw new ForbiddenException('Không thể thay đổi vai trò của tài khoản Quản trị viên (Admin)');
-    }
-    if (role === 'admin') {
-      const adminCount = await usersCol.countDocuments({ role: 'admin' });
-      if (adminCount > 0) {
-        throw new ConflictException('Hệ thống chỉ cho phép duy nhất 1 tài khoản Quản trị viên (Admin)');
-      }
-    }
-    await usersCol.updateOne(filter, { $set: { role } });
-    return { id: userId, role, updated: true };
   }
 
   async getOverview(): Promise<{
@@ -818,6 +918,17 @@ export class NosqlLabService implements OnModuleDestroy {
     } catch {
       return { engine: 'empty', totalEvents: 0, actionCounts: {}, recentEvents: [] };
     }
+  }
+
+  async getPendingCounts(): Promise<{ orders: number; craft: number; delivery: number; returns: number; support: number }> {
+    const [orders, craft, delivery, returns, support] = await Promise.all([
+      this.mongoConnection.collection('don_hang').countDocuments({ status: 'PENDING' }),
+      this.mongoConnection.collection('custom_requests').countDocuments({ status: { $in: ['REQUESTED', 'DEPOSIT_PENDING'] } }),
+      this.mongoConnection.collection('don_hang').countDocuments({ status: 'PACKAGING', 'deliveryAssignedTo.driverId': { $exists: false } }),
+      this.mongoConnection.collection('return_requests').countDocuments({ status: { $in: ['REQUESTED', 'APPROVED', 'RECEIVED'] } }),
+      this.mongoConnection.collection('phieu_ho_tro').countDocuments({ status: { $in: ['OPEN', 'IN_PROGRESS'] } }),
+    ]);
+    return { orders, craft, delivery, returns, support };
   }
 
   async onModuleDestroy(): Promise<void> {

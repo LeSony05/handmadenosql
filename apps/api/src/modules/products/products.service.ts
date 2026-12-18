@@ -161,7 +161,7 @@ export class ProductsService {
     };
   }
 
-  async createProduct(rawInput: unknown): Promise<ProductDetail> {
+  async createProduct(rawInput: unknown, actorId = 'system'): Promise<ProductDetail> {
     const parsed = CreateProductInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -173,10 +173,10 @@ export class ProductsService {
       });
     }
 
-    return this.repository.create(parsed.data);
+    return this.repository.create(parsed.data, actorId);
   }
 
-  async updateProduct(id: string, rawInput: unknown): Promise<ProductDetail> {
+  async updateProduct(id: string, rawInput: unknown, actorId = 'system'): Promise<ProductDetail> {
     const parsed = UpdateProductInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -188,7 +188,11 @@ export class ProductsService {
       });
     }
 
-    const updated = await this.repository.updateById(id, parsed.data);
+    // Zod defaults from the create schema survive partial() and would otherwise
+    // clear variants or reset status on a narrow PATCH.
+    const supplied = new Set(Object.keys(rawInput as Record<string, unknown>));
+    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => supplied.has(key))) as typeof parsed.data;
+    const updated = await this.repository.updateById(id, patch, actorId);
     if (!updated) {
       throw new NotFoundException({
         message: `Không tìm thấy sản phẩm với định danh "${id}"`,

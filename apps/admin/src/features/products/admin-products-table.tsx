@@ -2,11 +2,21 @@
 
 import React, { useMemo, useState } from 'react';
 import { formatVnd, type ProductSummary } from '@handmade/shared-types';
+import { resolveAdminImageUrl, useAdminWebUrl } from '../admin-web-url';
+
+function ProductThumbnail({ imageUrl, webUrl }: { imageUrl?: string; webUrl: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = imageUrl ? resolveAdminImageUrl(imageUrl, webUrl) : undefined;
+  return <span className="table-thumb" aria-hidden="true">{src && !failed ?
+    <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} /> :
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="12" r="8"/><path d="M6 9c4 1 7.5 3 10.5 7M9 5c2 4 2 8 1 14"/></svg>}</span>;
+}
 
 export interface AdminProductsTableProps {
   products: ProductSummary[];
   onEdit: (product: ProductSummary) => void;
   onDelete: (product: ProductSummary) => void;
+  readOnly?: boolean;
   pageSize?: number;
 }
 
@@ -14,8 +24,10 @@ export function AdminProductsTable({
   products,
   onEdit,
   onDelete,
+  readOnly = false,
   pageSize = 8,
 }: AdminProductsTableProps) {
+  const webUrl = useAdminWebUrl();
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [stockFilter, setStockFilter] = useState('');
@@ -102,7 +114,7 @@ export function AdminProductsTable({
                   <th>Giá</th>
                   <th>Tồn kho</th>
                   <th>Trạng thái</th>
-                  <th>Thao tác</th>
+                  {!readOnly && <th>Thao tác</th>}
                 </tr>
               </thead>
               <tbody>
@@ -114,7 +126,7 @@ export function AdminProductsTable({
                     <tr key={product.id}>
                       <td>
                         <div className="table-product">
-                          <span className="table-thumb">🧶</span>
+                          <ProductThumbnail key={`${product.id}:${product.imageUrl ?? ''}`} imageUrl={product.imageUrl} webUrl={webUrl} />
                           <strong>{product.name}</strong>
                         </div>
                       </td>
@@ -127,7 +139,7 @@ export function AdminProductsTable({
                           {product.status !== 'active' ? product.status : product.stock === 0 ? 'Hết hàng' : isLowStock ? 'Sắp hết' : 'Đang bán'}
                         </span>
                       </td>
-                      <td>
+                      {!readOnly && <td>
                         <div className="table-actions">
                           <button
                             type="button"
@@ -171,7 +183,7 @@ export function AdminProductsTable({
                             </button>
                           )}
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })}

@@ -4,9 +4,18 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel, MongooseModule } from '@nestjs/mongoose';
 import type { Connection, Model } from 'mongoose';
+import { z } from 'zod';
 import {
-  CategoryTemplateSchema, CreateCategoryInputSchema, type CategorySummary, type CreateCategoryInput,
+  CategoryAccentTokenSchema, CategoryTemplateSchema, CreateCategoryInputSchema,
+  type CategorySummary, type CreateCategoryInput,
 } from '@handmade/shared-types';
+
+const UpdateCategoryInputSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().min(1).max(500).optional(),
+  accentToken: CategoryAccentTokenSchema.optional(),
+  parentId: z.string().regex(/^[a-fA-F0-9]{24}$/).nullable().optional(),
+});
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import { Category, type CategoryDocument, CategorySchema } from './category.schema.js';
@@ -72,6 +81,34 @@ export class MongooseCategoriesRepository implements CategoriesRepositoryPort {
     return toCategory(result);
   }
 
+  async updateBySlug(slug: string, input: z.infer<typeof UpdateCategoryInputSchema>): Promise<CategorySummary> {
+    const existing = await this.categoryModel.findOne({ slug }).lean().exec();
+    if (!existing) throw new NotFoundException('Không tìm thấy danh mục');
+    const updates: Record<string, unknown> = {};
+    if (input.name !== undefined) updates.name = input.name;
+    if (input.description !== undefined) updates.description = input.description;
+    if (input.accentToken !== undefined) updates.accentToken = input.accentToken;
+    if (input.parentId !== undefined) {
+      if (input.parentId === String(existing._id)) {
+        throw new BadRequestException('Danh mục không thể là danh mục cha của chính nó');
+      }
+      if (input.parentId) {
+        const parent = await this.categoryModel.findById(input.parentId).lean().exec();
+        if (!parent) throw new NotFoundException('Không tìm thấy danh mục cha');
+        updates.parentId = input.parentId;
+        updates.ancestors = [...(parent.ancestors ?? []), { id: String(parent._id), slug: parent.slug, name: parent.name }];
+      } else {
+        updates.parentId = null;
+        updates.ancestors = [];
+      }
+    }
+    const result = await this.categoryModel.findOneAndUpdate(
+      { slug }, { $set: updates }, { new: true },
+    ).lean().exec();
+    if (!result) throw new NotFoundException('Không tìm thấy danh mục');
+    return toCategory(result);
+  }
+
   async deleteBySlug(slug: string): Promise<{ deleted: boolean }> {
     const productCount = await this.connection.collection('san_pham').countDocuments({ categorySlug: slug });
     if (productCount > 0) {
@@ -106,6 +143,18 @@ export class CategoriesController {
     const parsed = CreateCategoryInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues);
     return this.writes.create(parsed.data);
+  }
+
+  @Patch(':slug')
+  async updateCategory(
+    @Param('slug') slug: string,
+    @Body() body: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    await this.auth.authenticate(authorization, 'admin');
+    const parsed = UpdateCategoryInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues);
+    return this.writes.updateBySlug(slug, parsed.data);
   }
 
   @Patch(':slug/template')

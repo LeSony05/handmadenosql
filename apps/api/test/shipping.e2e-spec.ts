@@ -67,33 +67,44 @@ describe('Shipping, returns and COD on handmade_test', () => {
     expect((await status(order.code, 'PACKAGING')).status).toBe(200);
     expect((await status(order.code, 'SHIPPING', { trackingNumber: 'TRACK-001', carrierCode: 'STANDARD' })).status).toBe(200);
     expect((await status(order.code, 'DELIVERY_FAILED', { deliveryFailureReason: 'Không liên hệ được người nhận' })).status).toBe(200);
-    expect((await status(order.code, 'SHIPPING', { trackingNumber: 'TRACK-001' })).status).toBe(200);
+    expect((await status(order.code, 'SHIPPING', { trackingNumber: 'TRACK-001', redeliveryCustomerConfirmed: true,
+      redeliveryScheduledFor: new Date(Date.now() + 86_400_000).toISOString(), redeliveryFeeVnd: 0 })).status).toBe(200);
     expect((await status(order.code, 'DELIVERED')).status).toBe(200);
     let saved = await orders.findById(order.id).lean();
     expect(saved?.shipping?.deliveryAttempts).toBe(2);
-    expect(saved?.codStatus).toBe('COLLECTED_BY_CARRIER');
+    expect(saved?.codStatus).toBe('PENDING_COLLECTION');
     expect(saved?.paymentStatus).toBe('PENDING');
     expect((await status(order.code, 'COMPLETED')).status).toBe(409);
     expect((await request(app.getHttpServer()).patch(`/api/v1/orders/${order.code}/cod-status`)
       .set('Authorization', customerToken).send({ status: 'REMITTED_TO_SHOP' })).status).toBe(403);
+    const collected = await request(app.getHttpServer()).patch(`/api/v1/orders/${order.code}/cod-status`)
+      .set('Authorization', adminToken).send({ status: 'COLLECTED_BY_CARRIER', collectedVnd: saved?.codAmountVnd });
+    expect(collected.status).toBe(200);
     const remitted = await request(app.getHttpServer()).patch(`/api/v1/orders/${order.code}/cod-status`)
-      .set('Authorization', adminToken).send({ status: 'REMITTED_TO_SHOP' });
+      .set('Authorization', adminToken).send({ status: 'REMITTED_TO_SHOP', feeVnd: 5000,
+        remittedVnd: (saved?.codAmountVnd ?? 0) - 5000, reconciliationReference: 'COD-REF-001' });
     expect(remitted.status).toBe(200);
     saved = await orders.findById(order.id).lean();
     expect(saved?.codStatus).toBe('REMITTED_TO_SHOP');
     expect(saved?.paymentStatus).toBe('PAID');
+    expect(saved?.codDifferenceVnd).toBe(0);
     expect((await status(order.code, 'COMPLETED')).status).toBe(200);
   });
 
-  it('returns failed delivery to stock only once when admin explicitly chooses restock', async () => {
+  it('marks failed delivery returned without automatically selling the uninspected item', async () => {
     const order = await checkout();
     await status(order.code, 'CONFIRMED');
     await status(order.code, 'PACKAGING');
     await status(order.code, 'SHIPPING', { trackingNumber: 'TRACK-002' });
     await status(order.code, 'DELIVERY_FAILED', { deliveryFailureReason: 'Khách từ chối nhận' });
-    expect((await status(order.code, 'RETURNED', { restockReturnedItems: true })).status).toBe(200);
     expect((await status(order.code, 'RETURNED', { restockReturnedItems: true })).status).toBe(409);
-    expect((await products.findOne({ slug: order.slug }).lean())?.stock).toBe(1);
-    expect(await orders.findById(order.id).lean()).toMatchObject({ status: 'RETURNED', codStatus: 'FAILED', inventoryRestored: true });
+    expect((await status(order.code, 'RETURNED', { restockReturnedItems: false })).status).toBe(409);
+    expect((await status(order.code, 'RETURNED', { returnReceivedConfirmed: true })).status).toBe(409);
+    expect((await status(order.code, 'RETURNED', { restockReturnedItems: false,
+      returnReceivedConfirmed: true, returnReceiptNote: 'Kiện nguyên, sản phẩm cần kiểm tra lại' })).status).toBe(200);
+    expect((await status(order.code, 'RETURNED', { restockReturnedItems: true })).status).toBe(409);
+    expect((await products.findOne({ slug: order.slug }).lean())?.stock).toBe(0);
+    expect(await orders.findById(order.id).lean()).toMatchObject({ status: 'RETURNED', codStatus: 'FAILED',
+      inventoryRestored: false, shipping: { returnReceiptNote: 'Kiện nguyên, sản phẩm cần kiểm tra lại' } });
   });
 });

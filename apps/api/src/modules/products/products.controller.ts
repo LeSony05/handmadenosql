@@ -24,7 +24,7 @@ export class ProductsController {
 
   @Get()
   async listProducts(@Query() query: Record<string, unknown>, @Headers('authorization') authorization?: string) {
-    if (authorization) await this.auth.authenticate(authorization, 'admin');
+    if (authorization) await this.auth.authenticate(authorization, 'admin', 'stock_staff');
     return this.productsService.listProducts(authorization ? query : { ...query, status: 'active' });
   }
 
@@ -45,7 +45,7 @@ export class ProductsController {
 
   @Get(':slug')
   async getProductBySlug(@Param('slug') slug: string, @Headers('authorization') authorization?: string) {
-    if (authorization) await this.auth.authenticate(authorization, 'admin');
+    if (authorization) await this.auth.authenticate(authorization, 'admin', 'stock_staff');
     const product = await this.productsService.getProductBySlug(slug, !authorization);
     if (!authorization && product.status !== 'active') throw new NotFoundException('Không tìm thấy sản phẩm');
     return product;
@@ -53,16 +53,16 @@ export class ProductsController {
 
   @Post()
   async createProduct(@Body() body: unknown, @Headers('authorization') authorization?: string) {
-    await this.auth.authenticate(authorization, 'admin');
-    return this.productsService.createProduct(body);
+    const actor = await this.auth.authenticate(authorization, 'admin');
+    return this.productsService.createProduct(body, actor.sub);
   }
 
   @Patch(':id')
   async updateProduct(
     @Param('id') id: string, @Body() body: unknown, @Headers('authorization') authorization?: string,
   ) {
-    await this.auth.authenticate(authorization, 'admin');
-    return this.productsService.updateProduct(id, body);
+    const actor = await this.auth.authenticate(authorization, 'admin');
+    return this.productsService.updateProduct(id, body, actor.sub);
   }
 
   @Delete(':id')

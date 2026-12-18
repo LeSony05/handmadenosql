@@ -145,4 +145,23 @@ describe('CartsService (Redis cart & product cache with TTL)', () => {
     const merged = await service.mergeGuestCart({ guestSessionId: 'guest-1', userId: 'user-1' });
     expect(merged.items.map((item) => item.customOptions?.engravedName)).toEqual(['Bé Bắp', 'Bé Mây']);
   });
+
+  it('removes only purchased quantities and keeps unselected cart lines', async () => {
+    const purchasedLine = { productId: 'p1', productSlug: sampleProduct.slug,
+      productCode: sampleProduct.code, productName: sampleProduct.name,
+      variantSku: sampleProduct.variants[0]!.sku, variantLabel: 'Cam san hô • 125g',
+      unitPriceVnd: 68000, quantity: 3, lineTotalVnd: 204000, visualTheme: 'coral' as const };
+    const otherLine = { ...purchasedLine, productSlug: 'len-khac', quantity: 1, lineTotalVnd: 68000 };
+    await redisStore.setJson('cart:user:user-1', [purchasedLine, otherLine], USER_CART_TTL_SECONDS);
+
+    const updated = await service.removePurchasedItems('user', 'user-1', [
+      { productSlug: purchasedLine.productSlug, variantSku: purchasedLine.variantSku, quantity: 2 },
+    ]);
+
+    expect(updated.items).toMatchObject([
+      { productSlug: purchasedLine.productSlug, quantity: 1, lineTotalVnd: 68000 },
+      { productSlug: otherLine.productSlug, quantity: 1, lineTotalVnd: 68000 },
+    ]);
+    expect(updated.ttlSeconds).toBe(USER_CART_TTL_SECONDS);
+  });
 });

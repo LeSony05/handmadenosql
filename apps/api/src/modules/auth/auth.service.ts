@@ -7,8 +7,9 @@ import {
   NotFoundException,
   Optional,
   UnauthorizedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   ChangePasswordInputSchema,
   ForgotPasswordInputSchema,
@@ -19,6 +20,7 @@ import {
   ResetPasswordInputSchema,
   SavedAddressInputSchema,
   VerifyEmailInputSchema,
+  VerifyStaffMfaInputSchema,
   type AuthSession,
   type UserProfile,
   type UserRole,
@@ -29,6 +31,7 @@ import { loadEnvironment } from '../../config/environment.js';
 import { REDIS_KV_STORE, type RedisKeyValueStorePort } from '../../database/redis/redis-kv.service.js';
 import { loginRateKey } from './rate-limit-key.js';
 import { setRequestUser } from '../../common/logging/request-context.js';
+import { ProviderEmailTransport } from '../notifications/email.service.js';
 
 export interface JwtClaims {
   sub: string;
@@ -90,6 +93,8 @@ export class AuthService {
     private readonly mail: AuthMailService,
     @Optional() @Inject(REDIS_KV_STORE)
     private readonly rateLimiter?: RedisKeyValueStorePort,
+    @Optional() @Inject(ProviderEmailTransport)
+    private readonly mfaEmail?: ProviderEmailTransport,
   ) {
     const configuredSecret = loadEnvironment().jwtSecret;
     if (process.env.NODE_ENV === 'production' && (configuredSecret?.length ?? 0) < 32) {
@@ -161,7 +166,9 @@ export class AuthService {
     if (!authorization?.startsWith('Bearer ')) throw new UnauthorizedException('Thiếu access token');
     const claims = await this.verifyAccessToken(authorization.slice(7).trim());
     setRequestUser(claims.sub);
-    if (roles.length && !roles.includes(claims.role)) throw new ForbiddenException('Không đủ quyền truy cập');
+    if (roles.length && !roles.includes(claims.role) && !(claims.role === 'owner' && roles.includes('admin'))) {
+      throw new ForbiddenException('Không đủ quyền truy cập');
+    }
     return claims;
   }
 
@@ -207,7 +214,7 @@ export class AuthService {
     return this.buildSession(created);
   }
 
-  async login(rawInput: unknown, ip = 'unknown'): Promise<AuthSession> {
+  async login(rawInput: unknown, ip = 'unknown'): Promise<AuthSession | { mfaRequired: true; challengeId: string }> {
     const parsed = LoginInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -222,7 +229,45 @@ export class AuthService {
     }
 
     await this.rateLimiter?.del(loginRateKey(ip, parsed.data.email));
+    if (['admin', 'owner'].includes(found.role) && (process.env.NODE_ENV === 'production' || process.env.REQUIRE_STAFF_MFA === 'true')) {
+      if (!this.usersRepository.createMfaChallenge || !this.mfaEmail ||
+        (process.env.NODE_ENV === 'production' && loadEnvironment().emailProvider === 'console')) {
+        throw new ServiceUnavailableException('Xác thực hai bước quản trị chưa được cấu hình');
+      }
+      const challengeId = randomUUID();
+      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const codeHash = createHash('sha256').update(`${challengeId}:${code}:${this.secret}`).digest('hex');
+      await this.usersRepository.createMfaChallenge({ challengeId, userId: found.id, codeHash,
+        expiresAt: new Date(Date.now() + 5 * 60_000) });
+      await this.mfaEmail.send({ to: found.email, subject: 'Mã đăng nhập quản trị Mây & Len',
+        text: `Mã xác thực đăng nhập: ${code}. Mã có hiệu lực 5 phút. Nếu bạn không đăng nhập, hãy bỏ qua email này.`,
+        html: `<p>Mã xác thực đăng nhập: <strong>${code}</strong>.</p><p>Mã có hiệu lực 5 phút.</p>` });
+      return { mfaRequired: true, challengeId };
+    }
     return this.buildSession(found);
+  }
+
+  async loginWithVerifiedEmail(userId: string, email: string): Promise<AuthSession> {
+    const user = await this.usersRepository.findById(userId);
+    if (!user || user.status !== 'active' || user.role !== 'customer' || user.email !== email) {
+      throw new UnauthorizedException('Tài khoản không thể đăng nhập bằng mã email');
+    }
+    if (!user.emailVerified) await this.usersRepository.updateUser(user.id, { emailVerified: true });
+    return this.buildSession({ ...user, emailVerified: true });
+  }
+
+  async verifyStaffMfa(rawInput: unknown, ip = 'unknown'): Promise<AuthSession> {
+    const parsed = VerifyStaffMfaInputSchema.safeParse(rawInput);
+    if (!parsed.success) throw new BadRequestException('Mã xác thực không hợp lệ');
+    const limited = await this.rateLimiter?.incrementWindow?.(`staff-mfa:${ip}`, 15 * 60);
+    if (process.env.NODE_ENV === 'production' && !limited) throw new ServiceUnavailableException('Giới hạn xác thực chưa sẵn sàng');
+    if (limited && limited.count > 30) throw new ForbiddenException('Quá nhiều lần xác thực');
+    const codeHash = createHash('sha256').update(`${parsed.data.challengeId}:${parsed.data.code}:${this.secret}`).digest('hex');
+    const userId = await this.usersRepository.consumeMfaChallenge?.(parsed.data.challengeId, codeHash);
+    if (!userId) throw new UnauthorizedException('Mã xác thực không hợp lệ hoặc đã hết hạn');
+    const user = await this.usersRepository.findById(userId);
+    if (!user || !['admin', 'owner'].includes(user.role) || user.status !== 'active') throw new UnauthorizedException('Tài khoản không hợp lệ');
+    return this.buildSession(user);
   }
 
   private async sendVerification(user: StoredUserRecord): Promise<void> {

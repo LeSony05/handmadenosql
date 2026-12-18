@@ -1,11 +1,14 @@
 import { Body, Controller, Delete, Get, Headers, Inject, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
+import { EmailLoginService } from './email-login.service.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(
     @Inject(AuthService)
     private readonly authService: AuthService,
+    @Inject(EmailLoginService)
+    private readonly emailLogin: EmailLoginService,
   ) {}
 
   @Post('register')
@@ -16,6 +19,21 @@ export class AuthController {
   @Post('login')
   async login(@Body() body: unknown, @Ip() ip: string) {
     return this.authService.login(body, ip);
+  }
+
+  @Post('login/email/request')
+  async requestEmailLogin(@Body() body: unknown, @Ip() ip: string) {
+    return this.emailLogin.requestCode(body, ip);
+  }
+
+  @Post('login/email/verify')
+  async verifyEmailLogin(@Body() body: unknown, @Ip() ip: string) {
+    return this.emailLogin.verifyCode(body, ip);
+  }
+
+  @Post('login/mfa')
+  async verifyStaffMfa(@Body() body: unknown, @Ip() ip: string) {
+    return this.authService.verifyStaffMfa(body, ip);
   }
 
   @Post('verify-email')
@@ -74,6 +92,20 @@ export class AuthController {
   async createDeliveryStaff(@Body() body: unknown, @Headers('authorization') authorization?: string) {
     await this.authService.authenticate(authorization, 'admin');
     const { user } = await this.authService.register(body, 'delivery');
+    return user;
+  }
+
+  @Post('order-staff')
+  async createOrderStaff(@Body() body: unknown, @Headers('authorization') authorization?: string) {
+    await this.authService.authenticate(authorization, 'admin');
+    const { user } = await this.authService.register(body, 'order_staff');
+    return user;
+  }
+
+  @Post('stock-staff')
+  async createStockStaff(@Body() body: unknown, @Headers('authorization') authorization?: string) {
+    await this.authService.authenticate(authorization, 'admin');
+    const { user } = await this.authService.register(body, 'stock_staff');
     return user;
   }
 

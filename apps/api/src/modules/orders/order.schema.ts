@@ -30,6 +30,9 @@ export class Order {
   @Prop({ type: String, required: false, index: true })
   userId?: string;
 
+  @Prop({ type: String, required: false, index: true })
+  guestSessionId?: string;
+
   @Prop({ type: String, required: false })
   customerEmail?: string;
 
@@ -56,6 +59,9 @@ export class Order {
 
   @Prop({ type: String })
   paymentResponseCode?: string;
+
+  @Prop({ type: String, index: true })
+  paymentException?: 'LATE_PAID_REFUND_PENDING' | 'AMOUNT_MISMATCH';
 
   @Prop({ type: [Object], default: [] })
   paymentEvents?: PaymentEvent[];
@@ -84,8 +90,22 @@ export class Order {
   @Prop({ type: Number, min: 0 })
   codAmountVnd?: number;
 
+  @Prop({ type: Number, min: 0 })
+  codCollectedVnd?: number;
+
+  @Prop({ type: Number, min: 0 }) codFeeVnd?: number;
+  @Prop({ type: Number, min: 0 }) codRemittedVnd?: number;
+  @Prop({ type: Number }) codDifferenceVnd?: number;
+  @Prop({ type: String }) codReconciliationReference?: string;
+
+  @Prop({ type: Number, required: true, default: 0, min: 0 })
+  refundedVnd!: number;
+
   @Prop({ type: [Object], required: true })
   items!: CartItemSnapshot[];
+
+  @Prop({ type: [Object], default: [] })
+  costSnapshots?: Array<{ variantSku: string; unitCostVnd: number | null; quantity: number; totalCostVnd: number | null }>;
 
   @Prop({ type: Number, required: true, min: 0 })
   subtotalVnd!: number;
@@ -104,6 +124,9 @@ export class Order {
 
   @Prop({ type: Boolean, required: true, default: false })
   inventoryRestored!: boolean;
+
+  @Prop({ type: [String], default: [] })
+  returnedRestockedRequestIds?: string[];
 
   @Prop({ type: [Object], default: [] })
   statusHistory!: OrderStatusHistoryEntry[];
@@ -124,3 +147,5 @@ OrderSchema.index({ status: 1, createdAt: -1 });
 OrderSchema.index({ 'deliveryAssignedTo.driverId': 1, status: 1, createdAt: -1 });
 OrderSchema.index({ paymentMethod: 1, paymentStatus: 1, status: 1, paymentExpiresAt: 1 });
 OrderSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });
+OrderSchema.index({ guestSessionId: 1, idempotencyKey: 1 }, { unique: true,
+  partialFilterExpression: { guestSessionId: { $type: 'string' }, idempotencyKey: { $type: 'string' } } });

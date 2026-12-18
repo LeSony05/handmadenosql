@@ -3,7 +3,7 @@ import { ProductTypeSchema, VisualThemeSchema } from './catalog.js';
 
 // --- Stage 6: Auth & Redis Cart Contracts ---
 
-export const UserRoleSchema = z.enum(['customer', 'artisan', 'delivery', 'admin']);
+export const UserRoleSchema = z.enum(['customer', 'artisan', 'delivery', 'admin', 'owner', 'order_staff', 'stock_staff']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
 
 const PhoneSchema = z.string().trim().regex(/^(?:\+84|0)[35789][0-9]{8}$/, 'Số điện thoại Việt Nam không hợp lệ');
@@ -35,6 +35,10 @@ export const LoginInputSchema = z.object({
   password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(128, 'Mật khẩu tối đa 128 ký tự'),
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
+export const VerifyStaffMfaInputSchema = z.object({
+  challengeId: z.string().uuid(),
+  code: z.string().regex(/^[0-9]{6}$/),
+});
 
 export const VerifyEmailInputSchema = z.object({ token: z.string().min(32).max(256) });
 export const ResendVerificationInputSchema = z.object({ email: EmailSchema });
@@ -44,9 +48,11 @@ export const ChangePasswordInputSchema = z.object({ currentPassword: z.string().
 export const RefreshTokenInputSchema = z.object({ refreshToken: z.string().min(32) });
 export const PublicOrderLookupSchema = z.object({
   orderCode: z.string().trim().min(8).max(80),
-  phoneLast4: z.string().regex(/^[0-9]{4}$/).optional(),
-  email: EmailSchema.optional(),
-}).refine((value) => Boolean(value.phoneLast4 || value.email), 'Cần 4 số cuối điện thoại hoặc email đặt hàng');
+  email: EmailSchema,
+});
+export const PublicOrderVerifySchema = PublicOrderLookupSchema.extend({
+  otp: z.string().regex(/^[0-9]{6}$/),
+});
 
 export const UserProfileSchema = z.object({
   id: z.string().min(1),
@@ -92,6 +98,8 @@ export const CartItemSnapshotSchema = z.object({
   unitPriceVnd: z.number().int().nonnegative(),
   quantity: z.number().int().min(1),
   lineTotalVnd: z.number().int().nonnegative(),
+  discountAllocatedVnd: z.number().int().nonnegative().optional(),
+  netLineTotalVnd: z.number().int().nonnegative().optional(),
   visualTheme: VisualThemeSchema.default('coral'),
   customOptions: CustomOptionsSchema.optional(),
 });
@@ -211,9 +219,13 @@ export const ShippingSelectionSchema = z.object({
   trackingNumber: z.string().min(3).max(80).optional(),
   estimatedDeliveryDate: z.string().date(),
   deliveryAttempts: z.number().int().nonnegative().default(0),
+  redeliveryScheduledFor: z.string().datetime().optional(),
+  redeliveryConfirmedAt: z.string().datetime().optional(),
+  redeliveryFeeVnd: z.number().int().nonnegative().optional(),
   lastDeliveryFailureReason: z.string().max(300).optional(),
   deliveredAt: z.string().datetime().optional(),
   returnedAt: z.string().datetime().optional(),
+  returnReceiptNote: z.string().min(10).max(300).optional(),
   trackingEvents: z.array(z.object({ status: z.string().min(1), time: z.string().datetime(), description: z.string().optional() })).optional(),
 });
 export type ShippingSelection = z.infer<typeof ShippingSelectionSchema>;
@@ -255,6 +267,7 @@ export const GhnAddressSchema = z.object({
 export type GhnAddress = z.infer<typeof GhnAddressSchema>;
 export const GhnQuoteInputSchema = z.object({
   address: GhnAddressSchema,
+  subtotalVnd: z.number().int().nonnegative().optional(),
   weightGrams: z.number().int().min(1).max(50000),
   lengthCm: z.number().int().min(1).max(200),
   widthCm: z.number().int().min(1).max(200),
@@ -290,7 +303,7 @@ export const PaymentEventSchema = z.object({
   bankCode: z.string().max(30).optional(),
   payDate: z.string().max(20).optional(),
   amount: z.number().int().nonnegative().optional(),
-  result: z.enum(['APPLIED', 'DUPLICATE', 'INVALID_AMOUNT', 'NOT_FOUND', 'PENDING', 'ERROR']),
+  result: z.enum(['APPLIED', 'DUPLICATE', 'INVALID_AMOUNT', 'LATE_PAID', 'NOT_FOUND', 'PENDING', 'ERROR']),
 });
 export type PaymentEvent = z.infer<typeof PaymentEventSchema>;
 
@@ -303,6 +316,7 @@ export type PaymentReconciliationResult = z.infer<typeof PaymentReconciliationRe
 
 export const OrderStatusHistoryEntrySchema = z.object({
   status: OrderStatusSchema,
+  fromStatus: OrderStatusSchema.optional(),
   timestamp: z.string(),
   actor: z.string().min(1),
   note: z.string().optional(),
@@ -326,7 +340,7 @@ export const ShippingAddressSchema = z.object({
   recipientName: z.string().trim().min(2, 'Tên người nhận không hợp lệ').max(100),
   phone: PhoneSchema,
   street: z.string().trim().min(3, 'Địa chỉ chi tiết không hợp lệ').max(200),
-  district: z.string().trim().min(2, 'Quận/Huyện không hợp lệ').max(100),
+  district: z.string().trim().min(2, 'Quận/Huyện không hợp lệ').max(100).optional(),
   city: z.string().trim().min(2, 'Tỉnh/Thành phố không hợp lệ').max(100),
   ward: z.string().trim().min(2, 'Phường/Xã không hợp lệ').max(100).optional(),
   note: z.string().trim().max(300).optional(),
@@ -349,11 +363,12 @@ export type CheckoutOrderItemInput = z.infer<typeof CheckoutOrderItemInputSchema
 
 export const ShippingQuoteInputSchema = z.object({
   city: z.string().trim().min(2).max(100),
-  district: z.string().trim().min(2).max(100),
+  district: z.string().trim().min(2).max(100).optional(),
+  ward: z.string().trim().min(2).max(100).optional(),
   items: z.array(CheckoutOrderItemInputSchema).min(1),
   subtotalVnd: z.number().int().nonnegative(),
   carrierCode: CarrierCodeSchema.optional(),
-});
+}).refine(({ district, ward }) => Boolean(district || ward), 'Cần quận/huyện cũ hoặc phường/xã mới để báo phí');
 
 export const CreateOrderInputSchema = z.object({
   userId: z.string().trim().min(1).optional(),
@@ -363,6 +378,7 @@ export const CreateOrderInputSchema = z.object({
   paymentMethod: PaymentMethodSchema.default('COD'),
   carrierCode: CarrierCodeSchema.default('STANDARD'),
   voucherCode: VoucherCodeSchema.optional(),
+  acceptMixedDyeLots: z.boolean().default(false),
   items: z.array(CheckoutOrderItemInputSchema).min(1, 'Đơn hàng phải có ít nhất 1 sản phẩm'),
 });
 export type CreateOrderInput = z.infer<typeof CreateOrderInputSchema>;
@@ -377,13 +393,14 @@ export const OrderPreviewSchema = z.object({
 export type OrderPreview = z.infer<typeof OrderPreviewSchema>;
 
 export const ReturnRequestKindSchema = z.enum(['CANCEL_REQUEST', 'RETURN_EXCHANGE', 'REFUND_ONLY']);
-export const ReturnRequestStatusSchema = z.enum(['PENDING', 'PENDING_REFUND', 'APPROVED', 'REJECTED', 'ITEM_RECEIVED', 'REFUNDED']);
+export const ReturnRequestStatusSchema = z.enum(['PENDING', 'PENDING_REFUND', 'APPROVED', 'REJECTED', 'ITEM_RECEIVED', 'REFUNDED', 'CANCELLED']);
 export const ReturnReasonSchema = z.enum(['SHOP_ERROR', 'DAMAGED_IN_TRANSIT', 'WRONG_ITEM', 'OTHER']);
 export const CreateReturnRequestSchema = z.object({
   orderCode: z.string().trim().min(8), kind: ReturnRequestKindSchema,
   reason: ReturnReasonSchema, detail: z.string().trim().min(10).max(1000),
-  items: z.array(z.object({ productSlug: z.string().min(1), quantity: z.number().int().positive() })).min(1).optional(),
-  photoUrls: z.array(z.string().url().refine((url) => /^https:\/\//i.test(url))).max(5).default([]),
+  items: z.array(z.object({ productSlug: z.string().min(1), variantSku: z.string().min(1).optional(),
+    orderLineIndex: z.number().int().nonnegative().optional(), quantity: z.number().int().positive() })).min(1).optional(),
+  photoUrls: z.array(z.string().url()).max(5).default([]),
 });
 export const ReviewReturnRequestSchema = z.object({
   status: z.enum(['APPROVED', 'REJECTED', 'ITEM_RECEIVED', 'REFUNDED']),
@@ -391,18 +408,21 @@ export const ReviewReturnRequestSchema = z.object({
   restock: z.boolean().optional(),
   refundReference: z.string().trim().min(5).max(100).optional(),
   refundAmountVnd: z.number().int().positive().optional(),
+  refundEvidenceUrl: z.string().url().refine((url) => /^https:\/\//i.test(url)).optional(),
 });
 export const ReturnAuditEntrySchema = z.object({
-  at: z.string().datetime(), actorId: z.string(), actorRole: z.enum(['customer', 'admin', 'system']),
+  at: z.string().datetime(), actorId: z.string(), actorRole: z.enum(['customer', 'admin', 'owner', 'order_staff', 'system']),
   from: ReturnRequestStatusSchema.optional(), to: ReturnRequestStatusSchema,
   note: z.string().optional(),
 });
 export const ReturnRequestSchema = z.object({
   id: z.string(), orderCode: z.string(), userId: z.string(), kind: ReturnRequestKindSchema,
   status: ReturnRequestStatusSchema, reason: ReturnReasonSchema, detail: z.string(),
-  items: z.array(z.object({ productSlug: z.string(), quantity: z.number().int().positive() })),
+  items: z.array(z.object({ productSlug: z.string(), variantSku: z.string().optional(),
+    orderLineIndex: z.number().int().nonnegative().optional(), quantity: z.number().int().positive() })),
   photoUrls: z.array(z.string().url()), rejectionReason: z.string().optional(),
   refundReference: z.string().optional(), refundAmountVnd: z.number().int().nonnegative().optional(),
+  refundEvidenceUrl: z.string().url().optional(),
   auditTrail: z.array(ReturnAuditEntrySchema), createdAt: z.string().datetime(),
 });
 export type ReturnRequest = z.infer<typeof ReturnRequestSchema>;
@@ -422,6 +442,7 @@ export const OrderDetailSchema = z.object({
   paymentPayDate: z.string().optional(),
   paymentResponseCode: z.string().optional(),
   paymentTransactionNo: z.string().optional(),
+  paymentException: z.enum(['LATE_PAID_REFUND_PENDING', 'AMOUNT_MISMATCH']).optional(),
   paymentEvents: z.array(PaymentEventSchema).optional(),
   paymentUrl: z.string().url().optional(),
   shipping: ShippingSelectionSchema.optional(),
@@ -430,6 +451,12 @@ export const OrderDetailSchema = z.object({
   codCollectedAt: z.string().datetime().optional(),
   codRemittedAt: z.string().datetime().optional(),
   codAmountVnd: z.number().int().nonnegative().optional(),
+  codCollectedVnd: z.number().int().nonnegative().optional(),
+  codFeeVnd: z.number().int().nonnegative().optional(),
+  codRemittedVnd: z.number().int().nonnegative().optional(),
+  codDifferenceVnd: z.number().int().optional(),
+  codReconciliationReference: z.string().optional(),
+  refundedVnd: z.number().int().nonnegative().optional(),
   shippingAddress: ShippingAddressSchema,
   items: z.array(CartItemSnapshotSchema),
   subtotalVnd: z.number().int().nonnegative(),
@@ -454,11 +481,20 @@ export const UpdateOrderStatusInputSchema = z.object({
   estimatedDeliveryDate: z.string().date().optional(),
   carrierCode: CarrierCodeSchema.optional(),
   deliveryFailureReason: z.string().trim().min(3).max(300).optional(),
+  redeliveryScheduledFor: z.string().datetime().optional(),
+  redeliveryCustomerConfirmed: z.boolean().optional(),
+  redeliveryFeeVnd: z.number().int().nonnegative().optional(),
   restockReturnedItems: z.boolean().optional(),
+  returnReceivedConfirmed: z.boolean().optional(),
+  returnReceiptNote: z.string().trim().min(10).max(300).optional(),
 });
 export const UpdateCodStatusInputSchema = z.object({
   status: z.enum(['COLLECTED_BY_CARRIER', 'REMITTED_TO_SHOP', 'FAILED']),
   note: z.string().trim().max(300).optional(),
+  collectedVnd: z.number().int().nonnegative().optional(),
+  feeVnd: z.number().int().nonnegative().optional(),
+  remittedVnd: z.number().int().nonnegative().optional(),
+  reconciliationReference: z.string().trim().min(5).max(100).optional(),
 });
 
 export const EmailTemplateKindSchema = z.enum(['verify-email', 'reset-password', 'order-confirmation',

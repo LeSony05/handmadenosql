@@ -44,8 +44,10 @@ export class ShippingWebhookService {
     if (transition) {
       set.status = next;
       push.statusHistory = { status: next, timestamp: event.Time, actor: 'GHN', note: event.Reason || event.Description || event.Status };
-      if (next === 'DELIVERED' && order.paymentMethod === 'COD' && order.codStatus === 'PENDING_COLLECTION') {
+      if (next === 'DELIVERED' && order.paymentMethod === 'COD' && order.codStatus === 'PENDING_COLLECTION' &&
+        event.CODAmount === (order.codAmountVnd ?? order.totalVnd)) {
         set.codStatus = 'COLLECTED_BY_CARRIER'; set.codCollectedAt = new Date(event.Time);
+        set.codCollectedVnd = event.CODAmount;
       }
       if (next === 'RETURNED' && order.paymentMethod === 'COD' && order.codStatus !== 'REMITTED_TO_SHOP') set.codStatus = 'FAILED';
     }

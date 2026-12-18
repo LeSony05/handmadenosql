@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, type FilterQuery, type Model, type PipelineStage } from 'mongoose';
 import type {
@@ -23,8 +24,8 @@ export interface ProductsRepositoryPort {
     facets?: CatalogFacet[];
   }>;
   findBySlug(slug: string): Promise<ProductDetail | null>;
-  create(input: CreateProductInput): Promise<ProductDetail>;
-  updateById(id: string, input: UpdateProductInput): Promise<ProductDetail | null>;
+  create(input: CreateProductInput, actorId?: string): Promise<ProductDetail>;
+  updateById(id: string, input: UpdateProductInput, actorId?: string): Promise<ProductDetail | null>;
   deleteById(id: string): Promise<boolean>;
   getStats?(): Promise<CatalogStats>;
 }
@@ -295,12 +296,28 @@ export class MongooseProductsRepository implements ProductsRepositoryPort {
     return toProductDetail(doc as Product & { _id: unknown }, relatedSummaries);
   }
 
-  async create(input: CreateProductInput): Promise<ProductDetail> {
+  async create(input: CreateProductInput, actorId = 'system'): Promise<ProductDetail> {
     const category = await this.validateAttributes(input.categorySlug, input.attributes ?? {});
+    const session = await this.productModel.db.startSession();
     try {
-      const created = await this.productModel.create({ ...input, categoryName: category.name });
-      const lean = created.toObject();
-      return toProductDetail(lean as Product & { _id: unknown }, []);
+      return await session.withTransaction(async () => {
+        const [created] = await this.productModel.create([{ ...input, categoryName: category.name }], { session });
+        if (!created) throw new ConflictException('Không thể tạo sản phẩm');
+        const opening = input.variants.length ? input.variants.map((variant) => ({
+          sku: variant.sku, dyeLot: variant.dyeLot, quantity: variant.stock,
+        })) : [{ sku: `${input.code}-STD`, dyeLot: undefined, quantity: input.stock }];
+        const movements = opening.filter((row) => row.quantity > 0).map((row) => ({
+          movementId: randomUUID(), productSlug: input.slug, variantSku: row.sku, dyeLot: row.dyeLot,
+          quantityDelta: row.quantity, type: 'ADJUSTMENT', actor: actorId,
+          reason: 'Tồn đầu kỳ khi tạo sản phẩm', createdAt: new Date(),
+        }));
+        if (movements.length) await this.productModel.db.collection('stock_movements').insertMany(movements, { session });
+        await this.productModel.db.collection('business_audit').insertOne({ action: 'PRODUCT_CREATED', actorId,
+          targetType: 'product', targetId: String(created._id), before: null,
+          after: { priceVnd: input.priceVnd, stock: input.stock },
+          reason: 'Tạo sản phẩm và tồn đầu kỳ', at: new Date() }, { session });
+        return toProductDetail(created.toObject() as Product & { _id: unknown }, []);
+      });
     } catch (error: unknown) {
       if (
         typeof error === 'object' &&
@@ -311,16 +328,21 @@ export class MongooseProductsRepository implements ProductsRepositoryPort {
         throw new ConflictException('Mã sản phẩm hoặc slug đã tồn tại');
       }
       throw error;
+    } finally {
+      await session.endSession();
     }
   }
 
-  async updateById(id: string, input: UpdateProductInput): Promise<ProductDetail | null> {
+  async updateById(id: string, input: UpdateProductInput, actorId = 'system'): Promise<ProductDetail | null> {
     const filter: FilterQuery<ProductDocument> = isValidObjectId(id)
       ? { $or: [{ _id: id }, { slug: id }, { code: id }] }
       : { $or: [{ slug: id }, { code: id }] };
     const existing = await this.productModel.findOne(filter).lean().exec();
     if (!existing) return null;
-    const { expectedUpdatedAt, ...changes } = input;
+    const { expectedUpdatedAt, changeReason, ...changes } = input;
+    if (!changeReason && (changes.priceVnd !== undefined || changes.stock !== undefined || changes.variants !== undefined)) {
+      throw new BadRequestException('Thay đổi giá hoặc tồn kho cần lý do tối thiểu 10 ký tự');
+    }
     if (changes.categorySlug !== undefined || changes.attributes !== undefined || changes.categoryName !== undefined) {
       const category = await this.validateAttributes(
         changes.categorySlug ?? existing.categorySlug,
@@ -329,16 +351,55 @@ export class MongooseProductsRepository implements ProductsRepositoryPort {
       changes.categoryName = category.name;
     }
 
-    const updated = await this.productModel
-      .findOneAndUpdate({
-        _id: existing._id,
-        ...(expectedUpdatedAt ? { updatedAt: new Date(expectedUpdatedAt) } : {}),
-      }, { $set: changes }, { new: true })
-      .lean()
-      .exec();
-
-    if (!updated) {
-      throw new ConflictException('Sản phẩm hoặc tồn kho đã thay đổi. Mở lại chi tiết trước khi lưu.');
+    const session = await this.productModel.db.startSession();
+    let updated: Product & { _id: unknown };
+    try {
+      updated = await session.withTransaction(async () => {
+        const current = await this.productModel.findOne({ _id: existing._id }).session(session).lean().exec();
+        if (!current) throw new ConflictException('Sản phẩm đã bị xóa');
+        if (expectedUpdatedAt && new Date(expectedUpdatedAt).getTime() !== new Date(current.updatedAt!).getTime()) {
+          throw new ConflictException('Sản phẩm hoặc tồn kho đã thay đổi. Mở lại chi tiết trước khi lưu.');
+        }
+        if (changes.variants !== undefined) {
+          const costBySku = new Map((current.variants as Array<typeof current.variants[number] & { averageCostVnd?: number }> ?? [])
+            .map((variant) => [variant.sku, variant.averageCostVnd]));
+          changes.variants = changes.variants.map((variant) => ({ ...variant,
+            ...(costBySku.get(variant.sku) !== undefined ? { averageCostVnd: costBySku.get(variant.sku) } : {}) }));
+        }
+        const next = await this.productModel.findOneAndUpdate({ _id: current._id, updatedAt: current.updatedAt },
+          { $set: changes }, { new: true, session }).lean().exec();
+        if (!next) throw new ConflictException('Sản phẩm hoặc tồn kho đã thay đổi. Mở lại chi tiết trước khi lưu.');
+        const movements: Array<Record<string, unknown>> = [];
+        const priorVariants = new Map((current.variants ?? []).map((variant) => [variant.sku, variant]));
+        const nextVariants = new Map((next.variants ?? []).map((variant) => [variant.sku, variant]));
+        for (const sku of new Set([...priorVariants.keys(), ...nextVariants.keys()])) {
+          const prior = priorVariants.get(sku);
+          const after = nextVariants.get(sku);
+          const delta = (after?.stock ?? 0) - (prior?.stock ?? 0);
+          if (changes.variants !== undefined && prior && !after && prior.stock > 0) {
+            throw new ConflictException('Không thể xóa SKU còn tồn kho');
+          }
+          if (delta) movements.push({ movementId: randomUUID(), productSlug: next.slug, variantSku: sku,
+            dyeLot: after?.dyeLot ?? prior?.dyeLot, quantityDelta: delta, type: 'ADJUSTMENT', actor: actorId,
+            reason: changeReason ?? 'Điều chỉnh dữ liệu sản phẩm', createdAt: new Date() });
+        }
+        const variantDelta = movements.reduce((sum, item) => sum + Number(item.quantityDelta), 0);
+        const totalDelta = next.stock - current.stock;
+        if (totalDelta !== variantDelta) movements.push({ movementId: randomUUID(), productSlug: next.slug,
+          variantSku: `${next.code}-STD`, quantityDelta: totalDelta - variantDelta, type: 'ADJUSTMENT', actor: actorId,
+          reason: changeReason ?? 'Điều chỉnh dữ liệu sản phẩm', createdAt: new Date() });
+        if (movements.length) await this.productModel.db.collection('stock_movements').insertMany(movements, { session });
+        await this.productModel.db.collection('business_audit').insertOne({ action: 'PRODUCT_UPDATED', actorId,
+          targetType: 'product', targetId: String(next._id), reason: changeReason ?? 'Cập nhật sản phẩm',
+          before: { priceVnd: current.priceVnd, stock: current.stock,
+            variants: (current.variants ?? []).map(({ sku, priceVnd, stock }) => ({ sku, priceVnd, stock })) },
+          after: { priceVnd: next.priceVnd, stock: next.stock,
+            variants: (next.variants ?? []).map(({ sku, priceVnd, stock }) => ({ sku, priceVnd, stock })) }, at: new Date(),
+        }, { session });
+        return next as Product & { _id: unknown };
+      });
+    } finally {
+      await session.endSession();
     }
     if (existing.slug !== updated.slug) await this.cache.del(`cache:product:${existing.slug}`).catch(() => undefined);
     return toProductDetail(updated as Product & { _id: unknown }, []);

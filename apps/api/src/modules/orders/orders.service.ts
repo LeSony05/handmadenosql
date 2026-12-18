@@ -46,6 +46,32 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
+export function allocateLineDiscounts(items: CartItemSnapshot[], discountVnd: number): void {
+  const subtotal = items.reduce((sum, item) => sum + item.lineTotalVnd, 0);
+  if (!Number.isSafeInteger(discountVnd) || discountVnd < 0 || discountVnd > subtotal) {
+    throw new ConflictException('Số tiền giảm giá không hợp lệ');
+  }
+  if (subtotal === 0) {
+    for (const item of items) { item.discountAllocatedVnd = 0; item.netLineTotalVnd = 0; }
+    return;
+  }
+  const divisor = BigInt(subtotal);
+  const allocations = items.map((item, index) => {
+    const numerator = BigInt(discountVnd) * BigInt(item.lineTotalVnd);
+    return { index, amount: Number(numerator / divisor), remainder: numerator % divisor };
+  });
+  let remaining = discountVnd - allocations.reduce((sum, line) => sum + line.amount, 0);
+  for (const line of [...allocations].sort((a, b) =>
+    a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1)) {
+    if (remaining-- <= 0) break;
+    line.amount++;
+  }
+  for (const line of allocations) {
+    items[line.index]!.discountAllocatedVnd = line.amount;
+    items[line.index]!.netLineTotalVnd = items[line.index]!.lineTotalVnd - line.amount;
+  }
+}
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -79,6 +105,10 @@ export class OrdersService {
     await this.notifyOrder(order, 'shipping-update', order.status);
   }
 
+  async hasGuestIdempotency(guestSessionId: string, key: string): Promise<boolean> {
+    return Boolean(await this.ordersRepository.findByIdempotency?.(`guest:${guestSessionId}`, key));
+  }
+
   async placeOrder(rawInput: unknown, rawIdempotencyKey?: string): Promise<OrderDetail> {
     const parsed = CreateOrderInputSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -93,8 +123,9 @@ export class OrdersService {
     if (keyResult && !keyResult.success) throw new BadRequestException('Idempotency-Key phải là UUID v4');
     const idempotencyKey = keyResult?.success ? keyResult.data : undefined;
     const requestFingerprint = createHash('sha256').update(stableJson(input)).digest('hex');
-    if (idempotencyKey && input.userId && this.ordersRepository.findByIdempotency) {
-      const previous = await this.ordersRepository.findByIdempotency(input.userId, idempotencyKey);
+    const idempotencyOwner = input.userId ?? (input.guestSessionId ? `guest:${input.guestSessionId}` : undefined);
+    if (idempotencyKey && idempotencyOwner && this.ordersRepository.findByIdempotency) {
+      const previous = await this.ordersRepository.findByIdempotency(idempotencyOwner, idempotencyKey);
       if (previous) {
         if (previous.requestFingerprint !== requestFingerprint) throw new ConflictException('Idempotency-Key đã dùng cho yêu cầu khác');
         return previous;
@@ -111,6 +142,7 @@ export class OrdersService {
     const commit = async (session?: ClientSession): Promise<OrderDetail> => {
       const reservedItems: Array<{ slug: string; quantity: number; variantSku?: string }> = [];
       const snapshotItems: CartItemSnapshot[] = [];
+      const authoritativeCosts = new Map<string, number | null>();
       let claimedVoucher = false;
       let claimedPublicVoucher = false;
       try {
@@ -131,12 +163,16 @@ export class OrdersService {
         )) {
           throw new ConflictException(`Biến thể "${line.variantSku}" không còn khả dụng`);
         }
+        authoritativeCosts.set(`${line.productSlug}:${matchedVariant?.sku ?? line.variantSku ?? `${authoritative.code}-STD`}`,
+          matchedVariant?.averageCostVnd ?? authoritative.averageCostVnd ?? null);
 
         const reserved = await this.ordersRepository.reserveStockAtomically(
           line.productSlug,
           line.quantity,
           matchedVariant?.sku,
           session,
+          { movementId: `${orderCode}:reserve:${snapshotItems.length}`, orderCode,
+            actor: input.userId ?? input.guestSessionId ?? 'guest', reason: 'Giữ hàng khi tạo đơn', type: 'RESERVE' },
         );
         if (!reserved) {
           throw new ConflictException(
@@ -169,9 +205,20 @@ export class OrdersService {
           ...(line.customOptions ? { customOptions: line.customOptions } : {}),
         });
       }
+      const lotsByVariant = new Map<string, Set<string>>();
+      for (const item of snapshotItems) {
+        if (!item.dyeLot) continue;
+        const key = `${item.productSlug}:${item.variantLabel}`;
+        const lots = lotsByVariant.get(key) ?? new Set<string>();
+        lots.add(item.dyeLot);
+        lotsByVariant.set(key, lots);
+      }
+      if ([...lotsByVariant.values()].some((lots) => lots.size > 1) && !input.acceptMixedDyeLots) {
+        throw new ConflictException('Đơn có len cùng màu từ nhiều lô nhuộm; cần xác nhận phối lô trước khi đặt');
+      }
       const subtotalVnd = snapshotItems.reduce((sum, item) => sum + item.lineTotalVnd, 0);
       const shippingQuote = (this.shipping ?? new ShippingService()).quote(
-        input.shippingAddress.city, input.shippingAddress.district, input.items, subtotalVnd, input.carrierCode,
+        input.shippingAddress.city, input.shippingAddress.district ?? input.shippingAddress.ward, input.items, subtotalVnd, input.carrierCode,
       );
       const shippingFeeVnd = shippingQuote.feeVnd;
       let discountVnd = 0;
@@ -190,14 +237,23 @@ export class OrdersService {
           discountVnd = check.discountVnd;
         }
       }
+      discountVnd = Math.min(discountVnd, subtotalVnd);
+      allocateLineDiscounts(snapshotItems, discountVnd);
       const totalVnd = Math.max(0, subtotalVnd - discountVnd + shippingFeeVnd);
       const nowIso = new Date().toISOString();
+
+      const costSnapshots = snapshotItems.map((item) => {
+        const source = authoritativeCosts.get(`${item.productSlug}:${item.variantSku}`) ?? null;
+        return { variantSku: item.variantSku, unitCostVnd: source, quantity: item.quantity,
+          totalCostVnd: source === null ? null : source * item.quantity };
+      });
 
       return await this.ordersRepository.createOrder({
         orderCode,
         idempotencyKey,
         requestFingerprint,
         userId: input.userId,
+        guestSessionId: input.guestSessionId,
         customerEmail: input.customerEmail,
         status: 'PENDING',
         paymentMethod: input.paymentMethod,
@@ -211,6 +267,7 @@ export class OrdersService {
         codAmountVnd: input.paymentMethod === 'COD' ? totalVnd : 0,
         shippingAddress: input.shippingAddress,
         items: snapshotItems,
+        costSnapshots,
         subtotalVnd,
         discountVnd,
         voucherCode: input.voucherCode,
@@ -232,8 +289,10 @@ export class OrdersService {
       }, session);
     } catch (error) {
       if (session) throw error;
-      const restorations = await Promise.allSettled(reservedItems.map((item) =>
-        this.ordersRepository.restoreStockAtomically(item.slug, item.quantity, item.variantSku),
+      const restorations = await Promise.allSettled(reservedItems.map((item, index) =>
+        this.ordersRepository.restoreStockAtomically(item.slug, item.quantity, item.variantSku, undefined,
+          { movementId: `${orderCode}:compensate:${index}`, orderCode, actor: 'system',
+            reason: 'Hoàn tác đặt hàng lỗi', type: 'RELEASE' }),
       ));
       if (claimedVoucher && input.voucherCode) {
         try {
@@ -266,9 +325,9 @@ export class OrdersService {
         ? await this.ordersRepository.withTransaction(commit)
         : await commit();
     } catch (error) {
-      if (idempotencyKey && input.userId && this.ordersRepository.findByIdempotency) {
+      if (idempotencyKey && idempotencyOwner && this.ordersRepository.findByIdempotency) {
         for (let attempt = 0; attempt < 20; attempt += 1) {
-          const previous = await this.ordersRepository.findByIdempotency(input.userId, idempotencyKey);
+          const previous = await this.ordersRepository.findByIdempotency(idempotencyOwner, idempotencyKey);
           if (previous) {
             if (previous.requestFingerprint !== requestFingerprint) throw new ConflictException('Idempotency-Key đã dùng cho yêu cầu khác');
             return previous;
@@ -333,7 +392,9 @@ export class OrdersService {
       }
     }
     const shipping = (this.shipping ?? new ShippingService()).quote(input.shippingAddress.city,
-      input.shippingAddress.district, input.items, subtotalVnd, input.carrierCode);
+      input.shippingAddress.district ?? input.shippingAddress.ward, input.items, subtotalVnd, input.carrierCode);
+    discountVnd = Math.min(discountVnd, subtotalVnd);
+    allocateLineDiscounts(items, discountVnd);
     return { items, subtotalVnd, discountVnd, voucherCode: input.voucherCode,
       shippingFeeVnd: shipping.feeVnd, totalVnd: Math.max(0, subtotalVnd - discountVnd + shipping.feeVnd), shipping };
   }
@@ -380,8 +441,9 @@ export class OrdersService {
     };
   }
 
-  async cancelOrder(codeOrId: string, actorRole: 'customer' | 'admin' = 'customer'): Promise<OrderDetail> {
-    const cancelled = await this.ordersRepository.markCancelledAndRestoreOnce(codeOrId, { actorRole, actor: actorRole });
+  async cancelOrder(codeOrId: string, actorRole: 'customer' | 'admin' = 'customer', actorId?: string): Promise<OrderDetail> {
+    const cancelled = await this.ordersRepository.markCancelledAndRestoreOnce(codeOrId,
+      { actorRole, actor: actorId ? `${actorRole}:${actorId}` : actorRole });
     if (!cancelled) {
       throw new NotFoundException(`Không tìm thấy đơn hàng "${codeOrId}"`);
     }
@@ -400,14 +462,20 @@ export class OrdersService {
 
     const meta = {
       actor: authenticatedActor ?? parsed.data.actor ?? 'admin',
-      actorRole: authenticatedActor?.startsWith('artisan:') ? 'artisan' as const : 'admin' as const,
+      actorRole: authenticatedActor?.startsWith('artisan:') ? 'artisan' as const :
+        authenticatedActor?.startsWith('order_staff:') ? 'order_staff' as const : 'admin' as const,
       note: parsed.data.note,
       craftingAssignedTo: parsed.data.craftingAssignedTo,
       trackingNumber: parsed.data.trackingNumber,
       estimatedDeliveryDate: parsed.data.estimatedDeliveryDate,
       carrierCode: parsed.data.carrierCode,
       deliveryFailureReason: parsed.data.deliveryFailureReason,
+      redeliveryScheduledFor: parsed.data.redeliveryScheduledFor,
+      redeliveryCustomerConfirmed: parsed.data.redeliveryCustomerConfirmed,
+      redeliveryFeeVnd: parsed.data.redeliveryFeeVnd,
       restockReturnedItems: parsed.data.restockReturnedItems,
+      returnReceivedConfirmed: parsed.data.returnReceivedConfirmed,
+      returnReceiptNote: parsed.data.returnReceiptNote,
     };
 
     if (parsed.data.status === 'CANCELLED') {
@@ -428,10 +496,10 @@ export class OrdersService {
     return updated;
   }
 
-  async updateCodStatus(codeOrId: string, rawInput: unknown): Promise<OrderDetail> {
+  async updateCodStatus(codeOrId: string, rawInput: unknown, actorId?: string): Promise<OrderDetail> {
     const parsed = UpdateCodStatusInputSchema.safeParse(rawInput);
     if (!parsed.success || !this.ordersRepository.updateCodStatus) throw new BadRequestException('Trạng thái COD không hợp lệ');
-    return this.ordersRepository.updateCodStatus(codeOrId, parsed.data.status, parsed.data.note);
+    return this.ordersRepository.updateCodStatus(codeOrId, parsed.data, actorId);
   }
 
   async getAnalytics(year?: number, quarter?: number): Promise<OrderAnalyticsResponse> {

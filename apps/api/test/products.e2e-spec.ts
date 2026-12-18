@@ -237,7 +237,7 @@ describe('ProductsController (e2e)', () => {
     const patchRes = await request(app.getHttpServer())
       .patch(`/api/v1/products/${createdId}`)
       .set('Authorization', authorization)
-      .send({ priceVnd: 255000, stock: 9 });
+      .send({ priceVnd: 255000, stock: 9, changeReason: 'Điều chỉnh giá và tồn sau kiểm kê' });
 
     expect(patchRes.status).toBe(200);
     expect(patchRes.body.priceVnd).toBe(255000);

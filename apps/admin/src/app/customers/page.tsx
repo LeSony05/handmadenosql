@@ -3,7 +3,7 @@
 import { adminFetch } from '@/features/admin-session';
 
 import React, { useEffect, useState } from 'react';
-import type { AuthSession } from '@handmade/shared-types';
+import type { AuthSession, UserRole } from '@handmade/shared-types';
 import { getAdminSession, saveAdminSession } from '@/features/admin-session';
 import { StaffLogin } from '@/features/staff-login';
 
@@ -14,16 +14,24 @@ interface AdminUserRow {
   id: string;
   fullName: string;
   email: string;
-  role: 'customer' | 'artisan' | 'delivery' | 'admin';
+  role: UserRole;
   phone: string;
   createdAt: string;
 }
+
+const staffEndpoints = {
+  order_staff: 'order-staff',
+  stock_staff: 'stock-staff',
+  delivery: 'delivery-staff',
+  artisan: 'artisans',
+} as const;
 
 export default function AdminCustomersPage() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [creatingStaff, setCreatingStaff] = useState(false);
 
   async function loadUsers(activeToken: string) {
     const res = await adminFetch(`${API_BASE}/nosql-lab/users`, {
@@ -39,12 +47,12 @@ export default function AdminCustomersPage() {
   useEffect(() => {
     const saved = getAdminSession();
     setSession(saved);
-    if (saved?.user.role === 'admin') {
+    if (saved && ['admin', 'owner'].includes(saved.user.role)) {
       void loadUsers(saved.accessToken);
     }
   }, []);
 
-  if (!session || session.user.role !== 'admin') {
+  if (!session || !['admin', 'owner'].includes(session.user.role)) {
     return (
       <StaffLogin
         onLogin={(next) => {
@@ -75,6 +83,36 @@ export default function AdminCustomersPage() {
     await loadUsers(session!.accessToken);
   }
 
+  async function handleCreateStaff(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (creatingStaff) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const role = String(data.get('role')) as keyof typeof staffEndpoints;
+    if (!(role in staffEndpoints)) return;
+    setFeedback(null);
+    setCreatingStaff(true);
+    try {
+      const res = await adminFetch(`${API_BASE}/auth/${staffEndpoints[role]}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session!.accessToken}` },
+        body: JSON.stringify({ fullName: data.get('fullName'), email: data.get('email'), password: data.get('password') }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { message?: string | string[] };
+      if (!res.ok) {
+        setFeedback(Array.isArray(json.message) ? json.message.join(', ') : json.message ?? 'Không thể tạo tài khoản nhân viên.');
+        return;
+      }
+      form.reset();
+      setFeedback('Đã tạo tài khoản nhân viên.');
+      await loadUsers(session!.accessToken);
+    } catch (error) {
+      setFeedback((error as Error).message || 'Không thể tạo tài khoản nhân viên.');
+    } finally {
+      setCreatingStaff(false);
+    }
+  }
+
   const visible = users.filter((u) => (roleFilter ? u.role === roleFilter : true));
 
   return (
@@ -83,7 +121,7 @@ export default function AdminCustomersPage() {
         <div>
           <span className="eyebrow">MongoDB Collection: nguoi_dung • RBAC</span>
           <h1>Quản lý Khách hàng &amp; Phân quyền RBAC</h1>
-          <p>Phân quyền trực tiếp giữa Khách hàng (Customer), Thợ móc len (Artisan) và Quản trị viên (Admin).</p>
+          <p>Tạo tài khoản nhân viên và gán vai trò phù hợp cho từng người.</p>
         </div>
         <select
           className="admin-search"
@@ -95,7 +133,11 @@ export default function AdminCustomersPage() {
           <option value="">Tất cả vai trò ({users.length})</option>
           <option value="customer">Customer (Khách hàng)</option>
           <option value="artisan">Artisan (Thợ thủ công)</option>
+          <option value="delivery">Nhân viên giao hàng</option>
           <option value="admin">Admin (Quản trị)</option>
+          <option value="owner">Owner (Chủ shop)</option>
+          <option value="order_staff">Nhân viên đơn hàng</option>
+          <option value="stock_staff">Nhân viên kho</option>
         </select>
       </div>
 
@@ -115,6 +157,24 @@ export default function AdminCustomersPage() {
         </div>
       ) : null}
 
+      <form className="admin-card" onSubmit={handleCreateStaff} style={{ marginBottom: '18px' }}>
+        <h2>Tạo tài khoản nhân viên</h2>
+        <div className="form-grid">
+          <label className="field">Họ và tên<input name="fullName" minLength={2} required /></label>
+          <label className="field">Email<input name="email" type="email" required /></label>
+          <label className="field">Mật khẩu ban đầu<input name="password" type="password" minLength={8} autoComplete="new-password" required /></label>
+          <label className="field">Vai trò<select name="role" defaultValue="order_staff">
+            <option value="order_staff">Nhân viên đơn hàng</option>
+            <option value="stock_staff">Nhân viên kho</option>
+            <option value="delivery">Nhân viên giao hàng</option>
+            <option value="artisan">Thợ thủ công</option>
+          </select></label>
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={creatingStaff}>
+          {creatingStaff ? 'Đang tạo...' : 'Tạo tài khoản'}
+        </button>
+      </form>
+
       <div className="table-wrap">
         <table className="data-table">
           <thead>
@@ -132,7 +192,7 @@ export default function AdminCustomersPage() {
                 <td><strong>{u.fullName}</strong></td>
                 <td className="muted">{u.email}</td>
                 <td>
-                  <span className={`status ${u.role === 'admin' ? 'done' : 'pending'}`}>
+                  <span className={`status ${['admin', 'owner'].includes(u.role) ? 'done' : 'pending'}`}>
                     {u.role.toUpperCase()}
                   </span>
                 </td>
@@ -140,9 +200,9 @@ export default function AdminCustomersPage() {
                   {new Date(u.createdAt).toLocaleDateString('vi-VN')}
                 </td>
                 <td>
-                  {u.role === 'admin' ? (
+                  {['admin', 'owner'].includes(u.role) ? (
                     <span className="muted" style={{ fontSize: '.82rem', fontWeight: 600 }}>
-                      Quản trị duy nhất (Cố định)
+                      Chủ shop (cần quy trình chuyển giao riêng)
                     </span>
                   ) : (
                     <select
@@ -154,6 +214,8 @@ export default function AdminCustomersPage() {
                       <option value="customer">customer</option>
                       <option value="artisan">artisan</option>
                       <option value="delivery">delivery</option>
+                      <option value="order_staff">order_staff</option>
+                      <option value="stock_staff">stock_staff</option>
                     </select>
                   )}
                 </td>

@@ -136,6 +136,11 @@ export class CartsService {
 
     const current = await this.getCart(ownerType, ownerId);
     const items = [...current.items];
+    const reservedInCart = items.filter((item) => item.productSlug === productSlug && item.variantSku === resolvedSku)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    if (reservedInCart + quantity > Math.min(product.stock, variant?.stock ?? product.stock, 99)) {
+      throw new BadRequestException('Số lượng giỏ hàng vượt tồn khả dụng');
+    }
     const existingIndex = items.findIndex(
       (item) =>
         item.productSlug === productSlug &&
@@ -206,6 +211,15 @@ export class CartsService {
     const items = [...cart.items];
     const existing = items[index]!;
     if (quantity) {
+      const product = await this.productsRepository.findBySlug(productSlug);
+      if (!product || product.status !== 'active') throw new NotFoundException('Sản phẩm không còn khả dụng');
+      const variant = product.variants.find((entry) => entry.sku === variantSku);
+      if (product.variants.length && !variant) throw new BadRequestException('Biến thể không còn khả dụng');
+      const otherQuantity = items.filter((item, itemIndex) => itemIndex !== index &&
+        item.productSlug === productSlug && item.variantSku === variantSku).reduce((sum, item) => sum + item.quantity, 0);
+      if (otherQuantity + quantity > Math.min(product.stock, variant?.stock ?? product.stock, 99)) {
+        throw new BadRequestException('Số lượng giỏ hàng vượt tồn khả dụng');
+      }
       items[index] = { ...existing, quantity, lineTotalVnd: quantity * existing.unitPriceVnd };
     } else {
       items.splice(index, 1);
@@ -219,6 +233,31 @@ export class CartsService {
 
   async clearCart(ownerType: 'guest' | 'user', ownerId: string): Promise<void> {
     await this.redisStore.del(this.buildCartKey(ownerType, ownerId));
+  }
+
+  async removePurchasedItems(
+    ownerType: 'guest' | 'user', ownerId: string,
+    purchasedItems: Pick<CartItemSnapshot, 'productSlug' | 'variantSku' | 'customOptions' | 'quantity'>[],
+  ): Promise<CartSnapshot> {
+    const current = await this.getCart(ownerType, ownerId);
+    const items = [...current.items];
+    let changed = false;
+    for (const purchased of purchasedItems) {
+      const index = items.findIndex((item) => item.productSlug === purchased.productSlug &&
+        item.variantSku === purchased.variantSku &&
+        JSON.stringify(item.customOptions ?? null) === JSON.stringify(purchased.customOptions ?? null));
+      if (index < 0) continue;
+      changed = true;
+      const remaining = items[index]!.quantity - purchased.quantity;
+      if (remaining <= 0) items.splice(index, 1);
+      else items[index] = { ...items[index]!, quantity: remaining,
+        lineTotalVnd: remaining * items[index]!.unitPriceVnd };
+    }
+    if (!changed) return current;
+    const key = this.buildCartKey(ownerType, ownerId);
+    if (items.length) await this.redisStore.setJson(key, items, current.ttlSeconds || this.getDefaultTtl(ownerType));
+    else await this.redisStore.del(key);
+    return this.computeSnapshot(ownerType, ownerId, items, items.length ? current.ttlSeconds : 0);
   }
 
   async mergeGuestCart(rawInput: unknown): Promise<CartSnapshot> {
@@ -251,7 +290,22 @@ export class CartsService {
       }
     }
 
-    const mergedItems = Array.from(mergedMap.values());
+    const mergedItems: CartItemSnapshot[] = [];
+    const remainingBySku = new Map<string, number>();
+    for (const item of mergedMap.values()) {
+      const product = await this.productsRepository.findBySlug(item.productSlug);
+      if (!product || product.status !== 'active') continue;
+      const variant = product.variants.find((entry) => entry.sku === item.variantSku);
+      if (product.variants.length && !variant) continue;
+      const stockKey = `${item.productSlug}:${variant?.sku ?? ''}`;
+      const available = remainingBySku.get(stockKey) ?? Math.min(product.stock, variant?.stock ?? product.stock);
+      const quantity = Math.min(item.quantity, available, 99);
+      if (quantity < 1) continue;
+      remainingBySku.set(stockKey, available - quantity);
+      const unitPriceVnd = variant?.priceVnd ?? product.priceVnd;
+      mergedItems.push({ ...item, quantity, unitPriceVnd, lineTotalVnd: quantity * unitPriceVnd,
+        productName: product.name, productCode: product.code, dyeLot: variant?.dyeLot });
+    }
     const userKey = this.buildCartKey('user', userId);
     await Promise.all([
       this.redisStore.setJson(userKey, mergedItems, USER_CART_TTL_SECONDS),

@@ -2,9 +2,10 @@
 
 import React, { useState } from 'react';
 import { formatVnd, type ProductDetail, type ProductSummary, type ProductVariant } from '@handmade/shared-types';
-import { memberFetch, requireCustomerSession } from '../commerce/storefront-session';
+import { getMemberSession, memberFetch } from '../commerce/storefront-session';
+import { LoginRequiredNotice } from '../commerce/login-required-notice';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 export function ProductCardAction({ product }: { product: ProductSummary }) {
   const [loadedVariants, setLoadedVariants] = useState<ProductVariant[] | null>(null);
@@ -12,9 +13,9 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
   const [selectedSku, setSelectedSku] = useState(() => product.variantOptions?.find((variant) => variant.stock > 0)?.sku ?? '');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [requiresLogin, setRequiresLogin] = useState(false);
 
-  async function addItem(userId: string, variantSku?: string) {
-    const owner = `user/${encodeURIComponent(userId)}`;
+  async function addItem(owner: string, variantSku?: string) {
     const response = await memberFetch(`${API_BASE}/carts/${owner}/items`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -26,17 +27,22 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
 
   async function handleAdd() {
     if (busy) return;
-    const session = requireCustomerSession(`/products/${encodeURIComponent(product.slug)}`);
-    if (!session) return;
-    setBusy(true);
     setFeedback('');
+    const session = getMemberSession();
+    if (session?.user.role !== 'customer') {
+      setRequiresLogin(true);
+      return;
+    }
+    setRequiresLogin(false);
+    setBusy(true);
     try {
+      const owner = `user/${encodeURIComponent(session.user.id)}`;
       if (variants !== null) {
         if (product.variantOptions?.length && variants.length === 0) {
           setFeedback('Sản phẩm hiện đã hết hàng.');
           return;
         }
-        await addItem(session.user.id, selectedSku || variants[0]?.sku);
+        await addItem(owner, selectedSku || variants[0]?.sku);
         return;
       }
       const response = await fetch(`${API_BASE}/products/${encodeURIComponent(product.slug)}`, { cache: 'no-store' });
@@ -49,7 +55,7 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
       }
       setLoadedVariants(available);
       setSelectedSku(available[0]?.sku ?? '');
-      await addItem(session.user.id, available[0]?.sku);
+      await addItem(owner, available[0]?.sku);
     } catch (error) {
       setFeedback((error as Error).message);
     } finally {
@@ -73,5 +79,6 @@ export function ProductCardAction({ product }: { product: ProductSummary }) {
     {feedback && <p className="product-card-feedback" role="status">{feedback}{feedback === 'Đã thêm vào giỏ.' && <>
       {' '}<a href="/cart">Xem giỏ hàng</a>
     </>}</p>}
+    {requiresLogin && <LoginRequiredNotice returnTo={`/products/${encodeURIComponent(product.slug)}`} />}
   </div>;
 }

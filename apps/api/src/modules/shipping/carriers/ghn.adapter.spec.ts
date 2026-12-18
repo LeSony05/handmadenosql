@@ -73,7 +73,7 @@ describe('GHN carrier adapter', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('timeout'); }));
     const manual = new ManualCarrierAdapter(new ShippingService());
     const controller = new ShippingController(new ShippingService(), adapter, manual);
-    const result = await controller.ghnQuote({ address, ...parcel });
+    const result = await controller.ghnQuote({ address, ...parcel, subtotalVnd: 100000 });
     expect(result).toMatchObject({ carrierCode: 'STANDARD', fallback: true });
     await expect(adapter.quoteFee({ address, ...parcel })).rejects.toBeInstanceOf(CarrierTransientError);
   });

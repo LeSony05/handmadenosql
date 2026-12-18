@@ -16,6 +16,11 @@ import { ShippingModule } from './modules/shipping/shipping.module.js';
 import { ReturnsModule } from './modules/returns/returns.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { SupportModule } from './modules/support/support.module.js';
+import { InventoryModule } from './modules/inventory/inventory.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
+import { CraftModule } from './modules/craft/craft.module.js';
+import { StudioProjectsModule } from './modules/studio/studio-projects.module.js';
 
 @Module({
   imports: [
@@ -36,6 +41,11 @@ import { SupportModule } from './modules/support/support.module.js';
     ReturnsModule,
     UploadsModule,
     SupportModule,
+    InventoryModule,
+    ReportsModule,
+    AuditModule,
+    CraftModule,
+    StudioProjectsModule,
   ],
 })
 export class AppModule {}

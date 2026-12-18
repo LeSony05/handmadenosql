@@ -2,17 +2,27 @@
 
 import React, { useEffect, useState } from 'react';
 import type { AuthSession } from '@handmade/shared-types';
-import { clearAdminSession, getAdminSession } from './admin-session';
+import { adminFetch, clearAdminSession, getAdminSession } from './admin-session';
+import { AdminWebUrlContext } from './admin-web-url';
+import { StaffLogin } from './staff-login';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+type PendingCounts = { orders: number; craft: number; delivery: number; returns: number; support: number };
 
 type IconName = 'dashboard' | 'box' | 'category' | 'orders' | 'delivery' | 'returns' | 'support' | 'marketing' | 'users' | 'database' | 'menu' | 'close' | 'collapse' | 'expand' | 'external' | 'logout';
 
 const navigation: Array<{ href: string; label: string; icon: IconName }> = [
   { href: '/', label: 'Tổng quan', icon: 'dashboard' },
   { href: '/products', label: 'Sản phẩm & Kho', icon: 'box' },
+  { href: '/studio', label: 'Xưởng phối len', icon: 'category' },
+  { href: '/inventory', label: 'Kho & Kiểm kê', icon: 'box' },
   { href: '/categories', label: 'Danh mục', icon: 'category' },
   { href: '/orders', label: 'Đơn hàng & Kanban', icon: 'orders' },
+  { href: '/craft', label: 'Đơn làm riêng', icon: 'orders' },
   { href: '/delivery', label: 'Bộ phận giao hàng', icon: 'delivery' },
   { href: '/returns', label: 'Đổi trả & Hoàn tiền', icon: 'returns' },
+  { href: '/reports', label: 'Báo cáo tài chính', icon: 'dashboard' },
+  { href: '/audit', label: 'Nhật ký thao tác', icon: 'database' },
   { href: '/support', label: 'Phiếu hỗ trợ', icon: 'support' },
   { href: '/marketing', label: 'Khuyến mãi & Flash Sale', icon: 'marketing' },
   { href: '/customers', label: 'Khách hàng & Phân quyền', icon: 'users' },
@@ -46,14 +56,44 @@ export function AdminShell({ children, webUrl }: { children: React.ReactNode; we
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pathname, setPathname] = useState('/');
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [pendingCounts, setPendingCounts] = useState<PendingCounts | null>(null);
 
   useEffect(() => {
     setPathname(window.location.pathname);
     const syncSession = () => setSession(getAdminSession());
     syncSession();
+    setSessionReady(true);
     window.addEventListener('admin-session-changed', syncSession);
     return () => window.removeEventListener('admin-session-changed', syncSession);
   }, []);
+
+  useEffect(() => {
+    if (!session?.accessToken) {
+      setPendingCounts(null);
+      return;
+    }
+    let cancelled = false;
+    const loadCounts = async () => {
+      try {
+        const res = await adminFetch(`${API_BASE}/nosql-lab/pending-counts`, {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${session.accessToken}` },
+        });
+        if (res.ok && !cancelled) {
+          setPendingCounts((await res.json()) as PendingCounts);
+        }
+      } catch {
+        // Ignore background polling errors (e.g., offline or unit test environment)
+      }
+    };
+    void loadCounts();
+    const timer = window.setInterval(() => void loadCounts(), 20000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [session?.accessToken, pathname]);
 
   function logout() {
     clearAdminSession();
@@ -65,19 +105,37 @@ export function AdminShell({ children, webUrl }: { children: React.ReactNode; we
     return <aside className={`admin-sidebar ${mobile ? 'admin-sidebar-mobile' : 'admin-sidebar-desktop'} ${collapsed && !mobile ? 'is-collapsed' : ''}`} aria-label="Menu quản trị">
       <div className="admin-brand-row">
         <a className="admin-brand" href="/" aria-label="Mây Admin - Tổng quan">
-          <span className="admin-brand-mark" aria-hidden="true">✳</span>
+          <span className="admin-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M5.5 9.5c4 1 8 3.5 11.5 7.5M9 4.5c1.5 4 2 9 1 14M16 5c-1.5 3.5-5 7-10 8"/></svg></span>
           {(!collapsed || mobile) && <span className="admin-brand-copy"><strong>Mây <em>Admin</em></strong><small>QUẢN TRỊ CỬA HÀNG</small></span>}
         </a>
         {mobile && <button className="admin-icon-button" type="button" onClick={() => setMobileOpen(false)} aria-label="Đóng menu"><Icon name="close" /></button>}
       </div>
       <nav className="admin-nav" aria-label="Điều hướng quản trị">
         {(!collapsed || mobile) && <p className="admin-nav-caption">CHỨC NĂNG QUẢN LÝ</p>}
-        {navigation.filter((item) => session?.user.role !== 'delivery' || item.href === '/delivery').map((item) => <a key={item.href} href={item.href} title={collapsed && !mobile ? item.label : undefined}
-          aria-current={pathname === item.href ? 'page' : undefined}
-          className={`admin-link ${pathname === item.href ? 'active' : ''}`}
-          onClick={() => setMobileOpen(false)}>
-          <Icon name={item.icon} />{(!collapsed || mobile) && <span>{item.label}</span>}
-        </a>)}
+        {navigation.filter((item) => {
+          const role = session?.user.role;
+          if (role === 'delivery') return item.href === '/delivery';
+          if (role === 'artisan') return item.href === '/orders';
+          if (role === 'order_staff') return item.href === '/orders';
+          if (role === 'stock_staff') return ['/products', '/inventory'].includes(item.href);
+          return true;
+        }).map((item) => {
+          const badgeCount = pendingCounts ? ({
+            '/orders': pendingCounts.orders,
+            '/craft': pendingCounts.craft,
+            '/delivery': pendingCounts.delivery,
+            '/returns': pendingCounts.returns,
+            '/support': pendingCounts.support,
+          } as Record<string, number>)[item.href] ?? 0 : 0;
+          return <a key={item.href} href={item.href} title={collapsed && !mobile ? item.label : undefined}
+            aria-current={pathname === item.href ? 'page' : undefined}
+            className={`admin-link ${pathname === item.href ? 'active' : ''}`}
+            onClick={() => setMobileOpen(false)}>
+            <Icon name={item.icon} />
+            {(!collapsed || mobile) && <span>{item.label}</span>}
+            {(!collapsed || mobile) && badgeCount > 0 && <span className="admin-nav-badge" aria-label={`${badgeCount} chờ xử lý`}>{badgeCount}</span>}
+          </a>;
+        })}
       </nav>
       <div className="admin-sidebar-footer"><a className="admin-link admin-external" href={webUrl} target="_blank" rel="noreferrer" title={collapsed && !mobile ? 'Mở Website Khách hàng' : undefined}>
         <Icon name="external" />{(!collapsed || mobile) && <span>Mở Website Khách hàng</span>}
@@ -85,7 +143,12 @@ export function AdminShell({ children, webUrl }: { children: React.ReactNode; we
     </aside>;
   }
 
-  return <div className={`admin-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
+  if (!sessionReady) return <main className="admin-login-main" role="status">Đang kiểm tra phiên đăng nhập...</main>;
+  if (!session) return <main className="admin-login-main"><StaffLogin
+    allowArtisan={pathname === '/orders'} allowDelivery={pathname === '/delivery'} onLogin={setSession}
+  /></main>;
+
+  return <AdminWebUrlContext.Provider value={webUrl}><div className={`admin-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
     {sidebar(false)}
     {mobileOpen && <button type="button" className="admin-drawer-backdrop" aria-label="Đóng menu quản trị" onClick={() => setMobileOpen(false)} />}
     {mobileOpen && sidebar(true)}
@@ -97,11 +160,13 @@ export function AdminShell({ children, webUrl }: { children: React.ReactNode; we
           <span className="admin-topbar-title">Hệ thống quản trị <strong>Mây &amp; <em>Len</em></strong></span>
         </div>
         <div className="admin-topbar-right">
-          <span className="admin-profile"><span className="admin-avatar">{session?.user.fullName?.charAt(0).toUpperCase() || 'A'}</span><span className="admin-profile-copy"><strong>{session?.user.fullName || 'Quản trị viên'}</strong><small>{session?.user.role === 'artisan' ? 'Thợ thủ công' : session?.user.role === 'delivery' ? 'Nhân viên giao hàng' : 'Quản trị viên'}</small></span></span>
+          <span className="admin-profile"><span className="admin-avatar">{session?.user.fullName?.charAt(0).toUpperCase() || 'A'}</span><span className="admin-profile-copy"><strong>{session?.user.fullName || 'Quản trị viên'}</strong><small>{{ customer: 'Khách hàng', artisan: 'Thợ thủ công', delivery: 'Nhân viên giao hàng', order_staff: 'Nhân viên đơn hàng', stock_staff: 'Nhân viên kho', owner: 'Chủ shop', admin: 'Quản trị viên' }[session?.user.role ?? 'admin']}</small></span></span>
           {session && <button className="admin-icon-button admin-logout" type="button" aria-label="Đăng xuất" title="Đăng xuất" onClick={logout}><Icon name="logout" /></button>}
         </div>
       </header>
-      <main className="admin-main">{children}</main>
+      <main className="admin-main">{session?.user.role === 'order_staff' && pathname !== '/orders'
+        ? <div className="admin-card" role="alert">Nhân viên đơn hàng chỉ được cập nhật tiến độ đơn. <a href="/orders">Mở danh sách đơn hàng</a></div>
+        : children}</main>
     </div>
-  </div>;
+  </div></AdminWebUrlContext.Provider>;
 }

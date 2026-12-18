@@ -20,6 +20,7 @@ export class ShippingService {
   }
 
   quote(city: string, district: string, items: CheckoutOrderItemInput[], subtotalVnd: number, carrierCode: CarrierCode = 'STANDARD', now = new Date()): ShippingQuote {
+    if (carrierCode === 'GHN') throw new BadRequestException('Giá GHN phải lấy từ báo giá GHN theo địa chỉ và kích thước kiện');
     const zone = this.zone(city, district);
     const baseFee = zone === 'INNER' ? 30000 : zone === 'NEAR' ? 40000 : 50000;
     const isExpress = carrierCode === 'EXPRESS';
@@ -35,9 +36,9 @@ export class ShippingService {
   quotes(raw: unknown) {
     const parsed = ShippingQuoteInputSchema.safeParse(raw);
     if (!parsed.success) throw new BadRequestException('Thông tin báo giá vận chuyển không hợp lệ');
-    const { city, district, items, subtotalVnd, carrierCode } = parsed.data;
+    const { city, district, ward, items, subtotalVnd, carrierCode } = parsed.data;
     return { quotes: (carrierCode ? [carrierCode] : ['STANDARD', 'EXPRESS'] as const)
-      .map((code) => this.quote(city, district, items, subtotalVnd, code)) };
+      .map((code) => this.quote(city, district ?? ward ?? '', items, subtotalVnd, code)) };
   }
 
   defaultCartFee(subtotalVnd: number, hasItems: boolean) {

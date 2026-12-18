@@ -3,7 +3,7 @@ import type { AuthSession } from '@handmade/shared-types';
 const memberKey = 'may-len.member-session';
 let temporaryGuestId: string | undefined;
 let refreshPromise: Promise<AuthSession | null> | null = null;
-const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 function storedMember(): { session: AuthSession; expiresAt: number; refreshExpiresAt: number } | null {
   if (typeof window === 'undefined') return null;
@@ -86,4 +86,14 @@ export function getGuestSessionId(): string {
     temporaryGuestId ??= `guest-${window.crypto.randomUUID()}`;
   }
   return temporaryGuestId;
+}
+
+export async function ensureGuestCartSession(): Promise<string> {
+  const response = await fetch(`${apiBase}/carts/guest-session`, { method: 'POST', credentials: 'include' });
+  if (!response.ok) throw new Error('Không thể tạo phiên giỏ khách');
+  const { sessionId } = await response.json() as { sessionId: string };
+  if (!/^[a-f0-9]{64}$/.test(sessionId)) throw new Error('Phiên giỏ khách không hợp lệ');
+  temporaryGuestId = sessionId;
+  try { window.localStorage.setItem('may-len.guest-session', sessionId); } catch { /* Session remains in memory. */ }
+  return sessionId;
 }

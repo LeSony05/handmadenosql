@@ -12,12 +12,14 @@ import { Order } from '../src/modules/orders/order.schema.js';
 import { Product } from '../src/modules/products/product.schema.js';
 import { Voucher } from '../src/modules/vouchers/voucher.schema.js';
 import { MongooseOrdersRepository } from '../src/modules/orders/orders.repository.js';
+import { StockMovement } from '../src/modules/orders/stock-movement.schema.js';
 
 describe('Checkout transaction and concurrency on handmade_test', () => {
   let app: INestApplication;
   let products: Model<Product>;
   let orders: Model<Order>;
   let vouchers: Model<Voucher>;
+  let movements: Model<StockMovement>;
   const address = {
     recipientName: 'Người kiểm thử', phone: '0901234567', street: '12 Đường thử',
     district: 'Quận 1', ward: 'Phường Bến Nghé', city: 'TP. Hồ Chí Minh',
@@ -30,7 +32,8 @@ describe('Checkout transaction and concurrency on handmade_test', () => {
     products = app.get<Model<Product>>(getModelToken(Product.name));
     orders = app.get<Model<Order>>(getModelToken(Order.name));
     vouchers = app.get<Model<Voucher>>(getModelToken(Voucher.name));
-    await Promise.all([products.init(), orders.init(), vouchers.init()]);
+    movements = app.get<Model<StockMovement>>(getModelToken(StockMovement.name));
+    await Promise.all([products.init(), orders.init(), vouchers.init(), movements.init()]);
   });
 
   afterEach(async () => { await app.close(); });
@@ -70,6 +73,7 @@ describe('Checkout transaction and concurrency on handmade_test', () => {
     expect(saved?.stock).toBe(0);
     if (variant) expect(saved?.variants[0]?.stock).toBe(0);
     expect(await orders.countDocuments({ 'items.productSlug': item.slug })).toBe(1);
+    expect(await movements.countDocuments({ productSlug: item.slug, type: 'RESERVE' })).toBe(1);
   });
 
   it('returns one order for concurrent retries with the same Idempotency-Key and rejects changed payload', async () => {
@@ -84,7 +88,34 @@ describe('Checkout transaction and concurrency on handmade_test', () => {
     expect(a.body.id).toBe(b.body.id);
     expect(await orders.countDocuments({ idempotencyKey: key })).toBe(1);
     expect((await products.findOne({ slug: item.slug }).lean())?.stock).toBe(0);
+    expect(await movements.countDocuments({ productSlug: item.slug, type: 'RESERVE' })).toBe(1);
     expect((await send({ ...payload, voucherCode: 'MAYLEN10' })).status).toBe(409);
+  });
+
+  it('requires explicit consent when one yarn color uses different dye lots', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const slug = `dye-lot-${suffix}`;
+    const firstSku = `LOT-${suffix}-A`;
+    const secondSku = `LOT-${suffix}-B`;
+    await products.create({ code: `LOT-${suffix}`, slug, name: 'Len màu hồng', categorySlug: 'len-soi',
+      categoryName: 'Len sợi', priceVnd: 50000, stock: 5, variants: [
+        { sku: firstSku, color: 'Hồng', weightOrSize: '100g', dyeLot: 'A', priceVnd: 50000, stock: 3 },
+        { sku: secondSku, color: 'Hồng', weightOrSize: '100g', dyeLot: 'B', priceVnd: 50000, stock: 2 },
+      ] });
+    const token = await buyer();
+    const payload = { shippingAddress: address, items: [
+      { productSlug: slug, variantSku: firstSku, quantity: 3 },
+      { productSlug: slug, variantSku: secondSku, quantity: 2 },
+    ] };
+    const rejected = await request(app.getHttpServer()).post('/api/v1/orders')
+      .set('Authorization', token).send(payload);
+    expect(rejected.status).toBe(409);
+    expect((await products.findOne({ slug }).lean())?.stock).toBe(5);
+    const accepted = await request(app.getHttpServer()).post('/api/v1/orders')
+      .set('Authorization', token).send({ ...payload, acceptMixedDyeLots: true });
+    expect(accepted.status).toBe(201);
+    expect(accepted.body.items.map((item: { dyeLot: string }) => item.dyeLot)).toEqual(['A', 'B']);
+    expect((await products.findOne({ slug }).lean())?.stock).toBe(0);
   });
 
   it('claims the final voucher use atomically and rolls it back when order insert fails', async () => {
@@ -139,8 +170,9 @@ describe('Checkout transaction and concurrency on handmade_test', () => {
     expect((await send(token)).status).toBe(409);
     expect((await send(another)).status).toBe(201);
     expect((await vouchers.findOne({ code }).lean())?.usedCount).toBe(2);
-    expect((await request(app.getHttpServer()).post(`/api/v1/orders/${firstOrder.body.orderCode as string}/cancel`)
-      .set('Authorization', token)).status).toBe(201);
+    const cancellation = await request(app.getHttpServer()).post(`/api/v1/orders/${firstOrder.body.orderCode as string}/cancel`)
+      .set('Authorization', token);
+    expect(cancellation.status, JSON.stringify(cancellation.body)).toBe(201);
     expect((await vouchers.findOne({ code }).lean())?.usedCount).toBe(1);
     expect((await send(token)).status).toBe(201);
     expect((await vouchers.findOne({ code }).lean())?.usedCount).toBe(2);

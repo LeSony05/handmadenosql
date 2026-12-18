@@ -16,12 +16,18 @@ export class ReturnsController {
   @Get()
   async list(@Headers('authorization') authorization?: string) {
     const actor = await this.auth.authenticate(authorization, 'customer', 'admin');
-    return this.returns.list(actor.role === 'admin' ? undefined : actor.sub);
+    return this.returns.list(['admin', 'owner'].includes(actor.role) ? undefined : actor.sub);
+  }
+
+  @Patch(':id/cancel')
+  async cancel(@Param('id') id: string, @Headers('authorization') authorization?: string) {
+    const actor = await this.auth.authenticate(authorization, 'customer');
+    return this.returns.cancelRequest(id, actor.sub);
   }
 
   @Patch(':id/review')
   async review(@Param('id') id: string, @Body() body: unknown, @Headers('authorization') authorization?: string) {
     const actor = await this.auth.authenticate(authorization, 'admin');
-    return this.returns.review(id, body, actor.sub);
+    return this.returns.review(id, body, actor.sub, actor.role as 'admin' | 'owner');
   }
 }

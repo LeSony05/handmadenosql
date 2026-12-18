@@ -1,4 +1,5 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import type { AuthSession } from '@handmade/shared-types';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthService, hashPassword, verifyPassword } from './auth.service.js';
 import { AuthMailService } from './auth-mail.service.js';
@@ -121,7 +122,7 @@ describe('AuthService', () => {
     expect(second.refreshToken).not.toBe(first.refreshToken);
     await expect(service.refresh({ refreshToken: first.refreshToken })).rejects.toThrow(UnauthorizedException);
     await expect(service.refresh({ refreshToken: second.refreshToken })).rejects.toThrow(UnauthorizedException);
-    const third = await service.login({ email: 'minh@example.com', password: 'password123' });
+    const third = await service.login({ email: 'minh@example.com', password: 'password123' }) as AuthSession;
     await service.logout({ refreshToken: third.refreshToken });
     await expect(service.refresh({ refreshToken: third.refreshToken })).rejects.toThrow(UnauthorizedException);
   });
@@ -138,7 +139,7 @@ describe('AuthService', () => {
     await expect(service.resetPassword({ token: resetToken, newPassword: 'newpassword123' })).rejects.toThrow();
     await expect(service.verifyAccessToken(first.accessToken)).rejects.toThrow(UnauthorizedException);
     await expect(service.login({ email: first.user.email, password: 'password123' })).rejects.toThrow(UnauthorizedException);
-    expect((await service.login({ email: first.user.email, password: 'newpassword123' })).user.id).toBe(first.user.id);
+    expect((await service.login({ email: first.user.email, password: 'newpassword123' }) as AuthSession).user.id).toBe(first.user.id);
     const expired = await service.forgotPassword({ email: first.user.email });
     expect(expired.message).toContain('Nếu email tồn tại');
     const user = await repository.findById(first.user.id);
@@ -158,10 +159,10 @@ describe('AuthService', () => {
     const loggedIn = await service.login({
       email: 'thuha@email.com',
       password: 'password123',
-    });
+    }) as AuthSession;
     expect(loggedIn.user.fullName).toBe('Thu Hà');
 
-    const normalized = await service.login({ email: 'THUHA@EMAIL.COM', password: 'password123' });
+    const normalized = await service.login({ email: 'THUHA@EMAIL.COM', password: 'password123' }) as AuthSession;
     expect(normalized.user.id).toBe(loggedIn.user.id);
 
     await expect(service.register({

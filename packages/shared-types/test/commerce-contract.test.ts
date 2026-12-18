@@ -23,7 +23,7 @@ describe('shared commerce contracts (Stages 6-9)', () => {
     expect(ResetPasswordInputSchema.safeParse({ token: 'x'.repeat(43), newPassword: 'short' }).success).toBe(false);
     expect(ChangePasswordInputSchema.safeParse({ currentPassword: 'old', newPassword: 'newpassword123' }).success).toBe(true);
     expect(PublicOrderLookupSchema.safeParse({ orderCode: 'ML-12345678' }).success).toBe(false);
-    expect(PublicOrderLookupSchema.safeParse({ orderCode: 'ML-12345678', phoneLast4: '4567' }).success).toBe(true);
+    expect(PublicOrderLookupSchema.safeParse({ orderCode: 'ML-12345678', phoneLast4: '4567' }).success).toBe(false);
     expect(PublicOrderLookupSchema.parse({ orderCode: 'ML-12345678', email: 'BUYER@EXAMPLE.COM' }).email).toBe('buyer@example.com');
   });
   it('validates registration, cart item input, and order COD input', () => {

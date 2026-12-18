@@ -5,11 +5,12 @@ import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import type { INestApplication } from '@nestjs/common';
 import type { Connection, Model } from 'mongoose';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApiApp } from '../src/main.js';
 import { AuthMailService } from '../src/modules/auth/auth-mail.service.js';
 import { User } from '../src/modules/auth/user.schema.js';
+import { ProviderEmailTransport } from '../src/modules/notifications/email.service.js';
 
 describe('Phase 2 auth and RBAC on isolated MongoDB', () => {
   let app: INestApplication;
@@ -20,7 +21,7 @@ describe('Phase 2 auth and RBAC on isolated MongoDB', () => {
     await app.init();
   });
 
-  afterEach(async () => { if (app) await app.close(); });
+  afterEach(async () => { vi.unstubAllEnvs(); if (app) await app.close(); });
 
   async function register(role: 'customer' | 'artisan' = 'customer') {
     const server = request(app.getHttpServer());
@@ -96,6 +97,56 @@ describe('Phase 2 auth and RBAC on isolated MongoDB', () => {
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
   });
 
+  it('requires a one-use second factor for staff login when enabled', async () => {
+    vi.stubEnv('REQUIRE_STAFF_MFA', 'true');
+    const server = request(app.getHttpServer());
+    const login = await server.post('/api/v1/auth/login')
+      .send({ email: 'admin@mayvalen.vn', password: 'handmade_admin_2026' });
+    expect(login.status).toBe(201);
+    expect(login.body).toMatchObject({ mfaRequired: true });
+    expect(login.body.accessToken).toBeUndefined();
+    const code = app.get(ProviderEmailTransport).testOutbox.at(-1)!.text.match(/:\s*([0-9]{6})\./)?.[1];
+    const path = '/api/v1/auth/login/mfa';
+    expect((await server.post(path).send({ challengeId: login.body.challengeId,
+      code: code === '000000' ? '000001' : '000000' })).status).toBe(401);
+    const verified = await server.post(path).send({ challengeId: login.body.challengeId, code });
+    expect(verified.status).toBe(201);
+    expect(verified.body.accessToken).toEqual(expect.any(String));
+    expect((await server.post(path).send({ challengeId: login.body.challengeId, code })).status).toBe(401);
+  });
+
+  it('signs customers in with a one-use email code and keeps staff on password login', async () => {
+    const server = request(app.getHttpServer());
+    const customer = await register();
+    const outbox = app.get(ProviderEmailTransport).testOutbox;
+    const before = outbox.length;
+    const requested = await server.post('/api/v1/auth/login/email/request').send({ email: customer.email });
+    expect(requested.status).toBe(201);
+    expect(requested.body.challengeId).toEqual(expect.any(String));
+    expect(outbox.length).toBe(before + 1);
+    const code = outbox.at(-1)!.text.match(/Mã đăng nhập của bạn: (\d{6})/)?.[1];
+    expect(code).toMatch(/^\d{6}$/);
+    const verifyPath = '/api/v1/auth/login/email/verify';
+    const payload = { email: customer.email, challengeId: requested.body.challengeId, code };
+    expect((await server.post(verifyPath).send({ ...payload, code: code === '000000' ? '000001' : '000000' })).status).toBe(401);
+    const verified = await server.post(verifyPath).send(payload);
+    expect(verified.status).toBe(201);
+    expect(verified.body.user).toMatchObject({ role: 'customer', emailVerified: true });
+    expect((await server.get('/api/v1/auth/me').set('Authorization', `Bearer ${verified.body.accessToken}`)).status).toBe(200);
+    expect((await server.post(verifyPath).send(payload)).status).toBe(401);
+
+    const admin = await adminToken();
+    const staffEmail = `staff-${randomUUID()}@example.invalid`;
+    expect((await server.post('/api/v1/auth/order-staff').set('Authorization', admin)
+      .send({ fullName: 'Nhân viên đơn hàng', email: staffEmail, password: 'password123' })).status).toBe(201);
+    const staffOutboxSize = outbox.length;
+    const staffRequest = await server.post('/api/v1/auth/login/email/request').send({ email: staffEmail });
+    expect(staffRequest.status).toBe(201);
+    expect(outbox.length).toBe(staffOutboxSize);
+    expect((await server.post(verifyPath).send({ email: staffEmail,
+      challengeId: staffRequest.body.challengeId, code: '123456' })).status).toBe(401);
+  });
+
   it('applies role matrix to sensitive routes and derives the activity actor from JWT', async () => {
     const server = request(app.getHttpServer());
     const customer = await register();
@@ -136,6 +187,77 @@ describe('Phase 2 auth and RBAC on isolated MongoDB', () => {
     expect(activity.body.actorId).toBe(customer.session.user.id);
   });
 
+  it('revokes sessions on role change and separates order staff from financial authority', async () => {
+    const server = request(app.getHttpServer());
+    const customer = await register();
+    const owner = await adminToken();
+    const newStaff = await server.post('/api/v1/auth/order-staff').set('Authorization', owner)
+      .send({ fullName: 'Nhân viên thử nghiệm', email: `staff-${randomUUID()}@example.invalid`, password: 'password123' });
+    expect(newStaff.status).toBe(201);
+    expect(newStaff.body.role).toBe('order_staff');
+    const rolePath = `/api/v1/nosql-lab/users/${customer.session.user.id}/role`;
+    expect((await server.patch(rolePath).set('Authorization', owner)
+      .send({ role: 'order_staff' })).status).toBe(200);
+    expect((await server.get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${customer.session.accessToken}`)).status).toBe(401);
+    const orderStaff = await server.post('/api/v1/auth/login')
+      .send({ email: customer.email, password: 'password123' });
+    const staffToken = `Bearer ${orderStaff.body.accessToken as string}`;
+    expect((await server.post('/api/v1/auth/order-staff').set('Authorization', staffToken)
+      .send({ fullName: 'Không hợp lệ', email: `denied-${randomUUID()}@example.invalid`, password: 'password123' })).status).toBe(403);
+    expect((await server.get('/api/v1/orders').set('Authorization', staffToken)).status).toBe(200);
+    expect((await server.get('/api/v1/delivery/dispatch').set('Authorization', staffToken)).status).toBe(403);
+    expect((await server.get('/api/v1/craft-requests').set('Authorization', staffToken)).status).toBe(403);
+    expect((await server.get('/api/v1/returns').set('Authorization', staffToken)).status).toBe(403);
+    expect((await server.get('/api/v1/support/tickets').set('Authorization', staffToken)).status).toBe(403);
+    expect((await server.post('/api/v1/orders/unknown/shipment').set('Authorization', staffToken).send({})).status).toBe(403);
+    expect((await server.patch('/api/v1/orders/unknown/status').set('Authorization', staffToken)
+      .send({ status: 'CANCELLED' })).status).toBe(403);
+    expect((await server.patch('/api/v1/orders/unknown/status').set('Authorization', staffToken)
+      .send({ status: 'RETURNED' })).status).toBe(403);
+    expect((await server.patch('/api/v1/orders/unknown/status').set('Authorization', staffToken)
+      .send({ status: 'SHIPPING', redeliveryFeeVnd: 100000 })).status).toBe(403);
+    expect((await server.patch('/api/v1/orders/unknown/status').set('Authorization', staffToken)
+      .send({ status: 'CONFIRMED' })).status).toBe(404);
+    expect((await server.get('/api/v1/orders/analytics').set('Authorization', staffToken)).status).toBe(403);
+    expect((await server.patch('/api/v1/orders/unknown/cod-status').set('Authorization', staffToken)
+      .send({ status: 'REMITTED_TO_SHOP' })).status).toBe(403);
+    expect((await server.patch('/api/v1/returns/unknown/review').set('Authorization', staffToken)
+      .send({ status: 'REFUNDED' })).status).toBe(403);
+    const db = app.get<Connection>(getConnectionToken());
+    const audit = await db.collection('business_audit').findOne({ action: 'USER_ROLE_CHANGED', targetId: customer.session.user.id });
+    expect(audit).toMatchObject({ actorId: expect.any(String), before: { role: 'customer' }, after: { role: 'order_staff' } });
+    expect((await server.get('/api/v1/audit').set('Authorization', staffToken)).status).toBe(403);
+    expect((await server.get('/api/v1/audit?action=USER_ROLE_CHANGED').set('Authorization', owner)).body.items)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ targetId: customer.session.user.id })]));
+    expect((await server.patch(rolePath).set('Authorization', owner)
+      .send({ role: 'owner' })).status).toBe(400);
+    expect((await server.patch(rolePath).set('Authorization', staffToken)
+      .send({ role: 'owner' })).status).toBe(403);
+  });
+
+  it('requires a reason and writes price and stock changes with audit and movement', async () => {
+    const server = request(app.getHttpServer());
+    const owner = await adminToken();
+    const path = '/api/v1/products/len-milk-cotton-125g';
+    const before = await server.get(path).set('Authorization', owner);
+    expect(before.status).toBe(200);
+    const input = { priceVnd: before.body.priceVnd + 1000, stock: before.body.stock - 1,
+      expectedUpdatedAt: before.body.updatedAt };
+    expect((await server.patch(path).set('Authorization', owner).send(input)).status).toBe(400);
+    const changed = await server.patch(path).set('Authorization', owner)
+      .send({ ...input, changeReason: 'Kiểm kê phát hiện thiếu một cuộn len' });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    const db = app.get<Connection>(getConnectionToken());
+    expect(await db.collection('stock_movements').findOne({ productSlug: before.body.slug,
+      type: 'ADJUSTMENT', quantityDelta: -1 })).toMatchObject({ reason: 'Kiểm kê phát hiện thiếu một cuộn len' });
+    expect(await db.collection('business_audit').findOne({ action: 'PRODUCT_UPDATED',
+      targetId: before.body.id, 'after.priceVnd': before.body.priceVnd + 1000 })).toMatchObject({
+      before: { priceVnd: before.body.priceVnd, stock: before.body.stock },
+      after: { priceVnd: before.body.priceVnd + 1000, stock: before.body.stock - 1 },
+    });
+  });
+
   it('rejects blocked accounts, enforces CORS whitelist, and sends security headers', async () => {
     const server = request(app.getHttpServer());
     const { email, session } = await register();
@@ -153,7 +275,7 @@ describe('Phase 2 auth and RBAC on isolated MongoDB', () => {
     expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
   });
 
-  it('requires secondary identity for public order lookup and redacts personal fields', async () => {
+  it('requires one-use email verification for public order lookup and redacts personal fields', async () => {
     const db = app.get<Connection>(getConnectionToken());
     const code = `SEC-${randomUUID()}`;
     await db.collection('don_hang').insertOne({ orderCode: code, status: 'SHIPPING', paymentMethod: 'COD', totalVnd: 80000,
@@ -162,9 +284,24 @@ describe('Phase 2 auth and RBAC on isolated MongoDB', () => {
       statusHistory: [{ status: 'SHIPPING', actor: 'private-actor', note: 'private note' }],
     });
     const server = request(app.getHttpServer());
-    expect((await server.get(`/api/v1/nosql-lab/orders/track/${code}`)).status).toBe(400);
-    expect((await server.get(`/api/v1/nosql-lab/orders/track/${code}`).query({ phoneLast4: '0000' })).status).toBe(404);
-    const response = await server.get(`/api/v1/nosql-lab/orders/track/${code}`).query({ phoneLast4: '4567' });
+    expect((await server.get(`/api/v1/nosql-lab/orders/track/${code}`)).status).toBe(401);
+    expect((await server.get(`/api/v1/nosql-lab/orders/track/${code}`).query({ phoneLast4: '4567' })).status).toBe(401);
+    const requestPath = '/api/v1/nosql-lab/orders/track/request';
+    const wrong = await server.post(requestPath).send({ orderCode: code, email: 'other@example.invalid' });
+    const right = await server.post(requestPath).send({ orderCode: code, email: 'buyer@example.invalid' });
+    expect(wrong.body).toEqual(right.body);
+    const email = app.get(ProviderEmailTransport).testOutbox.at(-1)!;
+    const otp = email.text.match(/:\s*([0-9]{6})\./)?.[1];
+    expect(otp).toMatch(/^[0-9]{6}$/);
+    expect((await server.post('/api/v1/nosql-lab/orders/track/verify')
+      .send({ orderCode: code, email: 'buyer@example.invalid', otp: otp === '000000' ? '000001' : '000000' })).status).toBe(401);
+    const verified = await server.post('/api/v1/nosql-lab/orders/track/verify')
+      .send({ orderCode: code, email: 'buyer@example.invalid', otp });
+    expect(verified.status).toBe(201);
+    expect((await server.post('/api/v1/nosql-lab/orders/track/verify')
+      .send({ orderCode: code, email: 'buyer@example.invalid', otp })).status).toBe(401);
+    const response = await server.get(`/api/v1/nosql-lab/orders/track/${code}`)
+      .set('x-order-lookup-token', verified.body.token as string);
     expect(response.status).toBe(200);
     expect(JSON.stringify(response.body)).not.toContain('Sensitive street');
     expect(JSON.stringify(response.body)).not.toContain('secret note');

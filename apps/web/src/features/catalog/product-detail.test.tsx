@@ -127,6 +127,15 @@ const sampleProduct: ProductDetailDto = {
 };
 
 describe('ProductDetail', () => {
+  it('shows a login link instead of adding to a guest cart', () => {
+    window.sessionStorage.clear();
+    render(<ProductDetail product={sampleProduct} />);
+    fireEvent.click(screen.getByRole('button', { name: /Thêm vào giỏ • 68\.000đ/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Bạn cần đăng nhập để thêm sản phẩm vào giỏ hàng.');
+    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href',
+      '/login?next=%2Fproducts%2Flen-milk-cotton-125g');
+  });
+
   it('switches detail tabs, updates variant price/stock, and renders four related product cards', () => {
     render(<ProductDetail product={sampleProduct} />);
 
@@ -174,6 +183,7 @@ describe('ProductDetail', () => {
     fireEvent.click(increase);
     expect(screen.getByRole('button', { name: /Thêm vào giỏ • 136\.000đ/i })).toBeEnabled();
     expect(increase).toBeDisabled();
+    expect(screen.getByText('Tối đa 2 sản phẩm cho phân loại này.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Xanh mint • 250g/i })).toBeDisabled();
 
     const availableProduct = {

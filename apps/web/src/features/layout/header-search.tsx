@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { formatVnd, type ProductSummary } from '@handmade/shared-types';
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 export function HeaderSearch() {
   const [query, setQuery] = useState('');
@@ -51,7 +51,7 @@ export function HeaderSearch() {
   }, [query]);
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', width: 'min(100%, 260px)' }}>
+    <div ref={wrapRef} className="header-search">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -59,9 +59,10 @@ export function HeaderSearch() {
             window.location.href = `/products?search=${encodeURIComponent(query.trim())}`;
           }
         }}
-        style={{ position: 'relative' }}
+        className="header-search-form"
       >
         <input
+          className="header-search-input"
           type="search"
           aria-label="Tìm kiếm nhanh sản phẩm"
           placeholder="Tìm len, kit, thú bông..."
@@ -70,35 +71,19 @@ export function HeaderSearch() {
             if (results.length > 0) setOpen(true);
           }}
           onChange={(e) => setQuery(e.target.value)}
-          style={{
-            width: '100%',
-            height: '38px',
-            padding: '0 14px 0 36px',
-            borderRadius: '999px',
-            border: '1px solid var(--line)',
-            background: '#fff',
-            fontSize: '.86rem',
-          }}
         />
         <svg
+          className="header-search-icon"
           aria-hidden="true"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
-          style={{
-            position: 'absolute',
-            left: '12px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            width: '15px',
-            height: '15px',
-            color: 'var(--muted)',
-          }}
         >
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
+        <button className="header-search-submit" type="submit">Tìm</button>
       </form>
 
       {open && (results.length > 0 || loading) ? (
@@ -107,7 +92,7 @@ export function HeaderSearch() {
             position: 'absolute',
             top: '44px',
             left: 0,
-            right: '-40px',
+            right: 0,
             background: '#fff',
             border: '1px solid var(--line)',
             borderRadius: '14px',

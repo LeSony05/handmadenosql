@@ -62,8 +62,12 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
     const unauthenticated = await request(app.getHttpServer()).get('/api/v1/orders');
     expect(unauthenticated.status).toBe(401);
 
-    // 2. Cart writes require a member; legacy guest carts can still be merged.
-    const guestSessionId = `guest-${Date.now()}`;
+    // 2. Guest cart is bound to a signed HttpOnly cookie and revalidated on merge.
+    const guestSession = await request(app.getHttpServer()).post('/api/v1/carts/guest-session');
+    expect(guestSession.status).toBe(201);
+    expect(guestSession.headers['set-cookie']?.[0]).toContain('HttpOnly');
+    const guestSessionId = guestSession.body.sessionId as string;
+    const guestCookie = (guestSession.headers['set-cookie']?.[0] as string).split(';')[0];
     const guestAddRes = await request(app.getHttpServer())
       .post(`/api/v1/carts/guest/${guestSessionId}/items`)
       .send({
@@ -79,6 +83,17 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
     const guestDeleteRes = await request(app.getHttpServer())
       .delete(`/api/v1/carts/guest/${guestSessionId}/items/len-milk-cotton-125g`);
     expect(guestDeleteRes.status).toBe(401);
+    expect((await request(app.getHttpServer()).get(`/api/v1/carts/guest/${guestSessionId}`)).status).toBe(401);
+    const otherSession = await request(app.getHttpServer()).post('/api/v1/carts/guest-session');
+    const otherCookie = (otherSession.headers['set-cookie']?.[0] as string).split(';')[0];
+    expect((await request(app.getHttpServer()).get(`/api/v1/carts/guest/${guestSessionId}`)
+      .set('Cookie', otherCookie)).status).toBe(401);
+    const guestWithCookie = await request(app.getHttpServer())
+      .post(`/api/v1/carts/guest/${guestSessionId}/items`).set('Cookie', guestCookie)
+      .send({ productSlug: 'len-milk-cotton-125g', quantity: 1 });
+    expect(guestWithCookie.status).toBe(201);
+    expect((await request(app.getHttpServer()).get(`/api/v1/carts/guest/${guestSessionId}`)
+      .set('Cookie', guestCookie)).body.itemCount).toBe(1);
     const unauthenticatedUserAdd = await request(app.getHttpServer())
       .post(`/api/v1/carts/user/${userId}/items`)
       .send({ productSlug: 'len-milk-cotton-125g', quantity: 1 });
@@ -94,13 +109,14 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
     const mergeRes = await request(app.getHttpServer())
       .post('/api/v1/carts/merge')
       .set('Authorization', `Bearer ${accessToken}`)
+      .set('Cookie', guestCookie)
       .send({
         guestSessionId,
         userId,
       });
     expect(mergeRes.status).toBe(201);
     expect(mergeRes.body.redisKey).toBe(`cart:user:${userId}`);
-    expect(mergeRes.body.itemCount).toBe(2);
+    expect(mergeRes.body.itemCount).toBe(3);
 
     // 3. Place COD Order & Cancel PENDING order (Stage 7)
     const orderRes = await request(app.getHttpServer())
@@ -123,6 +139,11 @@ describe('Full NoSQL Commerce Pipeline (e2e against live MongoDB, Redis, Cassand
     expect(orderRes.status).toBe(201);
     const orderCode = orderRes.body.orderCode as string;
     expect(orderRes.body.status).toBe('PENDING');
+    const cartAfterOrder = await request(app.getHttpServer())
+      .get(`/api/v1/carts/user/${userId}`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(cartAfterOrder.status).toBe(200);
+    expect(cartAfterOrder.body.itemCount).toBe(2);
 
     const cancelRes = await request(app.getHttpServer())
       .post(`/api/v1/orders/${orderCode}/cancel`)

@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductCardAction } from './product-card-action';
 
 const memberFetch = vi.fn();
-const requireCustomerSession = vi.fn();
+const getMemberSession = vi.fn();
 vi.mock('../commerce/storefront-session', () => ({
-  requireCustomerSession: (...args: unknown[]) => requireCustomerSession(...args),
+  getMemberSession: () => getMemberSession(),
   memberFetch: (...args: unknown[]) => memberFetch(...args),
 }));
 
@@ -20,11 +20,11 @@ const product: ProductSummary = {
 const variant = (sku: string, color: string) => ({ sku, color, colorHex: '#ffffff',
   material: 'Cotton', weightOrSize: '125g', priceVnd: 68000, stock: 3 });
 
-afterEach(() => { vi.unstubAllGlobals(); memberFetch.mockReset(); requireCustomerSession.mockReset(); });
+afterEach(() => { vi.unstubAllGlobals(); memberFetch.mockReset(); getMemberSession.mockReset(); });
 
 describe('ProductCardAction', () => {
   it('adds a product with one available variant and shows the cart link', async () => {
-    requireCustomerSession.mockReturnValue({ user: { id: 'customer-1', role: 'customer' } });
+    getMemberSession.mockReturnValue({ user: { id: 'customer-1', role: 'customer' } });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true,
       json: async () => ({ ...product, variants: [variant('SKU-1', 'Cam')] }) }));
     memberFetch.mockResolvedValue({ ok: true });
@@ -33,6 +33,7 @@ describe('ProductCardAction', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thêm Len Cotton vào giỏ hàng' }));
 
     await waitFor(() => expect(memberFetch).toHaveBeenCalledOnce());
+    expect(memberFetch.mock.calls[0]![0]).toContain('/carts/user/customer-1/items');
     expect(JSON.parse(memberFetch.mock.calls[0]![1].body)).toEqual({
       productSlug: 'len-cotton', variantSku: 'SKU-1', quantity: 1,
     });
@@ -40,7 +41,7 @@ describe('ProductCardAction', () => {
   });
 
   it('preselects the first available variant and adds it on the first click', async () => {
-    requireCustomerSession.mockReturnValue({ user: { id: 'customer-1', role: 'customer' } });
+    getMemberSession.mockReturnValue({ user: { id: 'customer-1', role: 'customer' } });
     memberFetch.mockResolvedValue({ ok: true });
     render(<ProductCardAction product={{ ...product, variantOptions: [variant('SKU-1', 'Cam'), variant('SKU-2', 'Mint')] }} />);
 
@@ -52,7 +53,7 @@ describe('ProductCardAction', () => {
   });
 
   it('uses the customer-selected variant', async () => {
-    requireCustomerSession.mockReturnValue({ user: { id: 'customer-1', role: 'customer' } });
+    getMemberSession.mockReturnValue({ user: { id: 'customer-1', role: 'customer' } });
     memberFetch.mockResolvedValue({ ok: true });
     render(<ProductCardAction product={{ ...product, variantOptions: [variant('SKU-1', 'Cam'), variant('SKU-2', 'Mint')] }} />);
     const select = screen.getByRole('combobox', { name: 'Màu / kích cỡ' });
@@ -63,14 +64,12 @@ describe('ProductCardAction', () => {
     expect(JSON.parse(memberFetch.mock.calls[0]![1].body).variantSku).toBe('SKU-2');
   });
 
-  it('sends guests to login without loading or writing a cart', () => {
-    requireCustomerSession.mockReturnValue(null);
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+  it('asks a guest to log in before adding a product', async () => {
+    getMemberSession.mockReturnValue(null);
     render(<ProductCardAction product={product} />);
     fireEvent.click(screen.getByRole('button', { name: 'Thêm Len Cotton vào giỏ hàng' }));
-    expect(requireCustomerSession).toHaveBeenCalledWith('/products/len-cotton');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Bạn cần đăng nhập để thêm sản phẩm vào giỏ hàng.');
+    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/login?next=%2Fproducts%2Flen-cotton');
     expect(memberFetch).not.toHaveBeenCalled();
   });
 

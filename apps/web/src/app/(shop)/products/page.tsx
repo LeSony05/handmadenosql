@@ -4,6 +4,7 @@ import { ProductListQuerySchema } from '@handmade/shared-types';
 import { CatalogEmptyState } from '@/features/catalog/catalog-empty-state';
 import { ProductCard } from '@/features/catalog/product-card';
 import { CatalogFilterShell } from '@/features/catalog/catalog-filter-shell';
+import { CatalogFilterForm } from '@/features/catalog/catalog-filter-form';
 import { fetchCategories, fetchProducts } from '@/features/catalog/catalog-api';
 
 export const dynamic = 'force-dynamic';
@@ -28,14 +29,19 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const query = parsed.success ? parsed.data : null;
   let result: PaginatedProducts | null = null;
   let categories: CategorySummary[] = [];
+  let highestPrice = 0;
   let loadError = parsed.success ? null : 'Bộ lọc hoặc khoảng giá không hợp lệ.';
 
   try {
     if (query) {
-      [result, categories] = await Promise.all([
+      const [productsResult, categoryResult, priceResult] = await Promise.all([
         fetchProducts(query, undefined, true),
         fetchCategories(),
+        fetchProducts({ sort: 'price-desc', limit: 1 }).catch(() => null),
       ]);
+      result = productsResult;
+      categories = categoryResult;
+      highestPrice = priceResult?.items[0]?.priceVnd ?? 0;
     }
   } catch {
     loadError = 'Không thể tải danh sách sản phẩm. Vui lòng thử lại.';
@@ -54,6 +60,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const activeFilterCount = query ? [query.search, query.category, query.dyeLot,
     query.minPriceVnd, query.maxPriceVnd, ...(query.attribute ?? []),
     query.sort !== 'popular' ? query.sort : undefined].filter((value) => value !== undefined && value !== '').length : 0;
+  const priceCeiling = Math.ceil(Math.max(highestPrice, query?.minPriceVnd ?? 0,
+    query?.maxPriceVnd ?? 0, ...((result?.items ?? []).map((product) => product.priceVnd)), 5_000_000) / 1_000_000) * 1_000_000;
 
   return (
     <div className="catalog-page">
@@ -92,68 +100,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
       ) : query && result ? (
         <div className="container shop-layout">
           <CatalogFilterShell activeCount={activeFilterCount}>
-          <form className="filter-panel" action="/products" aria-label="Bộ lọc sản phẩm">
-            <div className="field">
-              <label htmlFor="catalog-search">Tìm kiếm</label>
-              <input id="catalog-search" name="search" type="search" defaultValue={query.search} />
-            </div>
-            <div className="field">
-              <label htmlFor="catalog-category">Danh mục</label>
-              <select id="catalog-category" name="category" defaultValue={query.category ?? ''}>
-                <option value="">Tất cả sản phẩm</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.slug}>
-                    {[...(category.ancestors ?? []).map((ancestor) => ancestor.name), category.name].join(' / ')}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="catalog-min-price">Giá từ (₫)</label>
-              <input id="catalog-min-price" name="minPriceVnd" type="number" min="0" defaultValue={query.minPriceVnd} />
-            </div>
-            <div className="field">
-              <label htmlFor="catalog-max-price">Giá đến (₫)</label>
-              <input id="catalog-max-price" name="maxPriceVnd" type="number" min="0" defaultValue={query.maxPriceVnd} />
-            </div>
-            {result.facets?.map(({ key, label, options }) => {
-              const isDyeLot = key === 'dyeLot';
-              const selected = isDyeLot
-                ? query.dyeLot
-                : query.attribute?.find((value) => value.startsWith(`${key}:`))?.slice(key.length + 1);
-              const choices = selected && !options.some(({ value }) => value === selected)
-                ? [{ value: selected, count: 0 }, ...options]
-                : options;
-              if (!choices.length) return null;
-              const optionValue = (value: string) => isDyeLot ? value : `${key}:${value}`;
-              return (
-                <div className="field" key={key}>
-                  <label htmlFor={`facet-${key}`}>{label}</label>
-                  <select
-                    id={`facet-${key}`}
-                    name={isDyeLot ? 'dyeLot' : 'attribute'}
-                    defaultValue={selected ? optionValue(selected) : ''}
-                  >
-                    <option value="">Tất cả</option>
-                    {choices.map(({ value, count }) => (
-                      <option key={value} value={optionValue(value)}>{value} ({count})</option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-            <div className="field">
-              <label htmlFor="catalog-sort">Sắp xếp</label>
-              <select id="catalog-sort" name="sort" defaultValue={query.sort}>
-                <option value="popular">Nổi bật nhất</option>
-                <option value="price-asc">Giá thấp đến cao</option>
-                <option value="price-desc">Giá cao đến thấp</option>
-                <option value="newest">Mới nhất</option>
-              </select>
-            </div>
-            <button className="btn btn-primary" type="submit">Áp dụng bộ lọc</button>
-            <a href="/products">Xóa bộ lọc</a>
-          </form>
+            <CatalogFilterForm key={JSON.stringify(query)} categories={categories} facets={result.facets ?? []}
+              query={query} priceCeiling={priceCeiling} />
           </CatalogFilterShell>
           <section className="shop-products">
             <div className="shop-toolbar">

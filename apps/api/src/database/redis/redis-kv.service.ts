@@ -6,6 +6,7 @@ import { loadEnvironment } from '../../config/environment.js';
 export const REDIS_KV_STORE = Symbol('REDIS_KV_STORE');
 
 export interface RedisKeyValueStorePort {
+  incrementWindow?(key: string, ttlSeconds: number): Promise<{ count: number; retryAfter: number }>;
   getJson<T>(key: string): Promise<{ data: T; ttlSeconds: number } | null>;
   setJson(key: string, value: unknown, ttlSeconds: number): Promise<void>;
   del(key: string): Promise<void>;

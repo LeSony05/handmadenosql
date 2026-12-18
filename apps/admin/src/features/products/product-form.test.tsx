@@ -1,8 +1,25 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { AdminWebUrlContext } from '../admin-web-url';
 import { ProductForm } from './product-form';
 
 describe('ProductForm', () => {
+  it('shows a relative product photo from the storefront in the edit form', () => {
+    render(<AdminWebUrlContext.Provider value="https://shop.example">
+      <ProductForm initialProduct={{
+        id: 'kit-1', code: 'KIT-014', slug: 'kit-tulip', name: 'Bộ kit Tulip',
+        categorySlug: 'bo-kit-diy', categoryName: 'Bộ kit DIY', priceVnd: 159000,
+        stock: 28, status: 'active', visualTheme: 'coral', ratingAverage: 0,
+        ratingCount: 0, featured: false, imageUrl: '/images/products/reference/crochet-kit.jpg',
+      }} onSubmit={vi.fn()} />
+    </AdminWebUrlContext.Provider>);
+
+    const image = screen.getByRole('img', { name: 'Ảnh sản phẩm 1' });
+    expect(image).toHaveAttribute('src', 'https://shop.example/images/products/reference/crochet-kit.jpg');
+    fireEvent.error(image);
+    expect(screen.getByRole('img', { name: 'Ảnh sản phẩm 1 không tải được' })).toBeInTheDocument();
+  });
+
   it('validates empty required fields and non-integer or negative VND price', () => {
     const onSubmit = vi.fn();
     render(<ProductForm onSubmit={onSubmit} />);
@@ -97,6 +114,9 @@ describe('ProductForm', () => {
     });
     fireEvent.change(screen.getByLabelText(/Tồn kho tổng/i), {
       target: { value: '95' },
+    });
+    fireEvent.change(screen.getByLabelText(/Lý do chỉnh sửa/i), {
+      target: { value: 'Điều chỉnh sau kiểm kê kho' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Cập nhật sản phẩm/i }));

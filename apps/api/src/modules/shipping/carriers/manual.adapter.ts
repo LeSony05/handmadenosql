@@ -7,7 +7,8 @@ import type { CarrierPort, ShipmentResult } from './carrier.port.js';
 export class ManualCarrierAdapter implements CarrierPort {
   constructor(@Inject(ShippingService) private readonly shipping: ShippingService) {}
   async quoteFee(input: GhnQuoteInput) {
-    const quote = this.shipping.quote(input.address.provinceName, input.address.districtName ?? '', [], input.insuranceValueVnd);
+    if (input.subtotalVnd === undefined) throw new BadRequestException('Cần giá trị hàng hóa để báo phí giao thủ công');
+    const quote = this.shipping.quote(input.address.provinceName, input.address.districtName ?? '', [], input.subtotalVnd);
     return { feeVnd: quote.feeVnd, estimatedDeliveryDate: quote.estimatedDeliveryDate };
   }
   async createShipment(order: OrderDetail, input: CreateShipmentInput): Promise<ShipmentResult> {

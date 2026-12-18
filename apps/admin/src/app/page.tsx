@@ -81,13 +81,13 @@ export default function AdminDashboardPage() {
     <div>
       <div className="admin-head">
         <div>
-          <span className="eyebrow">Executive Overview</span>
-          <h1>Tổng quan điều hành Mây &amp; Len</h1>
-          <p>Theo dõi doanh thu, tình trạng xưởng chế tác, tồn kho lô nhuộm và cụm 4 CSDL NoSQL.</p>
+          <span className="eyebrow">Hôm nay tại tiệm</span>
+          <h1>Tổng quan cửa hàng</h1>
+          <p>Theo dõi đơn hàng, sản phẩm và các lô len cần chú ý.</p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <a className="btn btn-outline" href="/orders">
-            Mở Kanban Xưởng
+            Xem đơn hàng
           </a>
           <button type="button" className="btn btn-primary" onClick={loadDashboard} disabled={loading}>
             {loading ? 'Đang tải...' : 'Làm mới số liệu'}
@@ -103,33 +103,32 @@ export default function AdminDashboardPage() {
           {/* 4 KPI Summary Cards */}
           <div className="kpi-grid">
             <a className="kpi-card" href="/orders">
-              <span className="kpi-label">Tổng doanh thu</span>
+              <span className="kpi-label">Giá trị đơn hàng</span>
               <span className="kpi-value money">{formatVnd(data.kpis.totalRevenueVnd)}</span>
               <span className="kpi-sub">{data.kpis.totalOrders} đơn hàng ghi nhận</span>
             </a>
             <a className="kpi-card" href="/orders">
               <span className="kpi-label">Đơn chờ xác nhận</span>
               <span className="kpi-value">{data.kpis.pendingOrdersCount}</span>
-              <span className="kpi-sub">Cần điều phối xưởng móc</span>
+              <span className="kpi-sub">Cần xác nhận và xử lý</span>
             </a>
             <a className="kpi-card" href="/products">
               <span className="kpi-label">Danh mục sản phẩm</span>
               <span className="kpi-value">{data.kpis.totalProducts} mẫu</span>
-              <span className="kpi-sub">{data.kpis.lowStockAlertsCount} biến thể tồn ≤ 20</span>
+              <span className="kpi-sub">{data.kpis.lowStockAlertsCount} biến thể sắp hết</span>
             </a>
             <a className="kpi-card" href="/customers">
               <span className="kpi-label">Tài khoản hệ thống</span>
               <span className="kpi-value">{data.kpis.totalUsers}</span>
-              <span className="kpi-sub">Khách hàng, Thợ móc &amp; Admin</span>
+              <span className="kpi-sub">Khách hàng và nhân viên</span>
             </a>
           </div>
 
           {/* Charts Row: Revenue Bar Chart + Order Status Distribution */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.25fr .75fr', gap: '18px', marginBottom: '20px' }}>
+          <div className="dashboard-chart-grid">
             <section className="admin-card" style={{ marginBottom: 0 }}>
               <div className="admin-card-head">
-                <h2>Biểu đồ doanh thu theo tháng</h2>
-                <span className="muted" style={{ fontSize: '.82rem' }}>Nguồn: MongoDB (don_hang)</span>
+                <h2>Giá trị đơn theo tháng</h2>
               </div>
               {data.monthlyRevenue.length === 0 ? (
                 <p className="muted">Chưa có dữ liệu đơn hàng theo tháng.</p>
@@ -159,7 +158,7 @@ export default function AdminDashboardPage() {
                             maxWidth: '52px',
                             height: `${heightPct}%`,
                             borderRadius: '10px 10px 4px 4px',
-                            background: 'linear-gradient(180deg, var(--coral) 0%, #f08c6c 100%)',
+                            background: 'var(--coral)',
                           }}
                           title={`${m.month}: ${formatVnd(m.revenueVnd)} (${m.orderCount} đơn)`}
                         />
@@ -173,7 +172,7 @@ export default function AdminDashboardPage() {
 
             <section className="admin-card" style={{ marginBottom: 0 }}>
               <div className="admin-card-head">
-                <h2>Phân bố 7 trạng thái đơn</h2>
+                <h2>Trạng thái đơn hàng</h2>
               </div>
               <div style={{ display: 'grid', gap: '10px' }}>
                 {data.statusDistribution.map((item) => (
@@ -199,7 +198,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Bottom Row: Recent Orders + Low Dye Lot Alerts */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr .7fr', gap: '18px' }}>
+          <div className="dashboard-bottom-grid">
             <section className="admin-card" style={{ marginBottom: 0 }}>
               <div className="admin-card-head">
                 <h2>Đơn hàng mới nhất</h2>

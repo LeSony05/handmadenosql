@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ProductSummary } from '@handmade/shared-types';
 import { describe, expect, it, vi } from 'vitest';
+import { AdminWebUrlContext } from '../admin-web-url';
 import { AdminProductsTable } from './admin-products-table';
 
 const sampleProducts: ProductSummary[] = [
@@ -39,6 +40,18 @@ const sampleProducts: ProductSummary[] = [
 ];
 
 describe('AdminProductsTable', () => {
+  it('loads relative product images from the storefront and falls back when an image fails', () => {
+    const { container } = render(<AdminWebUrlContext.Provider value="https://shop.example">
+      <AdminProductsTable products={[{ ...sampleProducts[0]!, imageUrl: '/images/products/reference/coral-yarn.jpg' }]}
+        onEdit={vi.fn()} onDelete={vi.fn()} />
+    </AdminWebUrlContext.Provider>);
+    const image = container.querySelector('.table-thumb img');
+    expect(image).toHaveAttribute('src', 'https://shop.example/images/products/reference/coral-yarn.jpg');
+    fireEvent.error(image!);
+    expect(container.querySelector('.table-thumb img')).toBeNull();
+    expect(container.querySelector('.table-thumb svg')).not.toBeNull();
+  });
+
   it('renders formatted integer VND prices, stock status, and handles filtering', () => {
     render(
       <AdminProductsTable

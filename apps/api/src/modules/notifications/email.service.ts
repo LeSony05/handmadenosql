@@ -35,7 +35,7 @@ export class ProviderEmailTransport implements EmailTransportPort {
 
   async send(message: EmailMessage): Promise<void> {
     const config = loadEnvironment();
-    if (process.env.NODE_ENV !== 'production' || config.emailProvider === 'console') {
+    if (process.env.NODE_ENV === 'test' || config.emailProvider === 'console') {
       if (process.env.NODE_ENV === 'production') throw new Error('EMAIL_PROVIDER chưa được cấu hình');
       this.testOutbox.push(message);
       return;

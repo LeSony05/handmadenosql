@@ -1,25 +1,25 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ChangePasswordInputSchema, ForgotPasswordInputSchema, formatVnd, type AuthSession, type OrderDetail, type ProductSummary, type VoucherDto } from '@handmade/shared-types';
+import { formatVnd, type OrderDetail, type ProductSummary, type ReturnRequest, type VoucherDto } from '@handmade/shared-types';
+import { ReturnRequestForm } from '../../../features/commerce/return-request-form';
 import {
   clearMemberSession,
   getGuestSessionId,
   getMemberSession,
   memberFetch,
-  saveMemberSession,
   safeReturnPath,
 } from '../../../features/commerce/storefront-session';
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 interface StoredUser {
   id: string;
   fullName: string;
   email: string;
+  phone?: string;
   role: string;
-  emailVerified?: boolean;
 }
 
 function getGuestActorId(): string {
@@ -28,20 +28,15 @@ function getGuestActorId(): string {
 
 export default function AccountPage() {
   const [tab, setTab] = useState<'profile' | 'orders' | 'wishlist' | 'vouchers'>('profile');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [user, setUser] = useState<StoredUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [orders, setOrders] = useState<OrderDetail[]>([]);
+  const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [returnOrderCode, setReturnOrderCode] = useState<string | null>(null);
   const [wishlist, setWishlist] = useState<ProductSummary[]>([]);
   const [vouchers, setVouchers] = useState<VoucherDto[]>([]);
 
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
   async function loadSharedData(activeUser: StoredUser | null, activeToken: string | null) {
     const [wlRes, vRes] = await Promise.all([
@@ -57,88 +52,42 @@ export default function AccountPage() {
       setVouchers(vJson.items ?? []);
     }
     if (activeToken) {
-      const ordRes = await memberFetch(`${API_BASE}/orders`, {
+      const [ordRes, returnsRes] = await Promise.all([memberFetch(`${API_BASE}/orders`, {
         headers: { Authorization: `Bearer ${activeToken}` },
         cache: 'no-store',
-      }).catch(() => null);
+      }).catch(() => null), memberFetch(`${API_BASE}/returns`, { cache: 'no-store' }).catch(() => null)]);
       if (ordRes?.ok) {
         const ordJson = (await ordRes.json()) as { items?: OrderDetail[] };
         setOrders(ordJson.items ?? []);
       }
+      if (returnsRes?.ok) setReturnRequests(((await returnsRes.json()) as { items?: ReturnRequest[] }).items ?? []);
     }
   }
 
   useEffect(() => {
     const member = getMemberSession();
     if (member) {
+      const requestedTab = new URLSearchParams(window.location.search).get('tab');
+      if (requestedTab === 'orders' || requestedTab === 'wishlist' || requestedTab === 'vouchers') setTab(requestedTab);
       setToken(member.accessToken);
       setUser(member.user);
       void loadSharedData(member.user, member.accessToken);
     } else {
-      void loadSharedData(null, null);
+      const params = new URLSearchParams(window.location.search);
+      const next = safeReturnPath(params.get('next')) ?? '/account';
+      const destination = params.get('mode') === 'register' ? '/register' : '/login';
+      window.location.replace(`${destination}?next=${encodeURIComponent(next)}`);
     }
   }, []);
-
-  async function handleAuthSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setFeedback(null);
-    try {
-      const endpoint = authMode === 'login' ? 'auth/login' : 'auth/register';
-      const payload =
-        authMode === 'login'
-          ? { email, password }
-          : { fullName: fullName.trim() || 'Khách hàng Mây & Len', email, password };
-      const res = await fetch(`${API_BASE}/${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json()) as {
-        accessToken?: string;
-        user?: StoredUser;
-        message?: string | string[];
-      };
-      if (!res.ok || !json.accessToken || !json.user) {
-        const msg = Array.isArray(json.message) ? json.message.join(', ') : json.message;
-        setFeedback(msg ?? 'Thông tin đăng nhập chưa chính xác.');
-        return;
-      }
-      if (json.user.role !== 'customer') {
-        setFeedback('Vui lòng đăng nhập bằng tài khoản khách hàng.');
-        return;
-      }
-      const mergeRes = await fetch(`${API_BASE}/carts/merge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${json.accessToken}` },
-        body: JSON.stringify({ guestSessionId: getGuestSessionId(), userId: json.user.id }),
-      }).catch(() => null);
-      saveMemberSession(json as AuthSession);
-      const next = safeReturnPath(new URLSearchParams(window.location.search).get('next'));
-      if (next) {
-        window.location.assign(next);
-        return;
-      }
-      setToken(json.accessToken);
-      setUser(json.user);
-      setPassword('');
-      setFeedback(mergeRes?.ok
-        ? `Xin chào ${json.user.fullName}! Giỏ hàng của bạn đã được đồng bộ.`
-        : `Xin chào ${json.user.fullName}! Đã đăng nhập, nhưng chưa thể đồng bộ giỏ hàng. Vui lòng thử lại sau.`);
-      await loadSharedData(json.user, json.accessToken);
-    } catch (error) {
-      setFeedback((error as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   function handleLogout() {
     clearMemberSession();
     setToken(null);
     setUser(null);
     setOrders([]);
+    setReturnRequests([]);
     setFeedback('Đã đăng xuất khỏi tài khoản.');
+    window.location.assign('/login?next=%2Faccount');
   }
 
   async function handleRemoveWishlist(slug: string) {
@@ -151,170 +100,110 @@ export default function AccountPage() {
     await loadSharedData(user, token);
   }
 
+  async function cancelReturnRequest(id: string) {
+    const response = await memberFetch(`${API_BASE}/returns/${encodeURIComponent(id)}/cancel`, { method: 'PATCH' });
+    if (!response.ok) {
+      const body = await response.json() as { message?: string };
+      setFeedback(body.message ?? 'Không thể rút yêu cầu.');
+      return;
+    }
+    setFeedback('Đã rút yêu cầu trước khi shop xử lý.');
+    await loadSharedData(user, token);
+  }
+
+  if (!user) return null;
+
+  const lastShippingAddress = orders[0]?.shippingAddress;
+  const deliveryPhone = lastShippingAddress?.phone || user.phone;
+  const deliveryAddress = lastShippingAddress
+    ? [lastShippingAddress.street, lastShippingAddress.ward, lastShippingAddress.district, lastShippingAddress.city]
+      .filter(Boolean).join(', ')
+    : null;
+
+  const tabCopy = {
+    profile: { eyebrow: 'Hồ sơ cá nhân', title: 'Thông tin tài khoản', description: 'Xem thông tin tài khoản và địa chỉ nhận hàng bạn đã dùng.' },
+    orders: { eyebrow: 'Lịch sử mua sắm', title: 'Đơn hàng của tôi', description: 'Theo dõi tiến độ, thanh toán và yêu cầu sau bán.' },
+    wishlist: { eyebrow: 'Bộ sưu tập của bạn', title: 'Sản phẩm yêu thích', description: 'Những món đồ bạn đã lưu để xem lại sau.' },
+    vouchers: { eyebrow: 'Ưu đãi dành cho bạn', title: 'Kho mã giảm giá', description: 'Chọn mã phù hợp cho đơn hàng tiếp theo.' },
+  }[tab];
+
   return (
     <>
-      <div className="page-hero">
-        <div className="container">
-          <div className="breadcrumbs">
+      <div className="account-hero">
+        <div className="container account-hero-inner">
+          <div>
+          <div className="breadcrumbs account-breadcrumbs">
             <a href="/">Trang chủ</a>
             <span>/</span>
-            <span>Tài khoản &amp; Yêu thích</span>
+            <span>Tài khoản</span>
           </div>
+          <span className="eyebrow">Góc thành viên</span>
           <h1>Tài khoản của bạn</h1>
-          <p>Quản lý hồ sơ cá nhân, theo dõi đơn hàng đã đặt, danh sách yêu thích và kho mã giảm giá.</p>
+          <p>Quản lý hồ sơ, đơn hàng và những món đồ bạn yêu thích tại Mây &amp; Len.</p>
+          </div>
+          <a className="btn btn-outline btn-sm" href="/products">Tiếp tục mua sắm <span aria-hidden="true">→</span></a>
         </div>
       </div>
 
-      <section className="section">
-        <div className="container" style={{ display: 'grid', gap: '24px' }}>
-          {/* Clean Horizontal Tabs */}
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+      <section className="section account-section">
+        <div className="container account-layout">
+          <aside className="surface account-sidebar">
+            <div className="account-sidebar-user">
+              <span className="account-sidebar-avatar" aria-hidden="true">{user.fullName.trim().charAt(0).toLocaleUpperCase('vi-VN')}</span>
+              <div><strong>{user.fullName}</strong><span>Thành viên Mây &amp; Len</span></div>
+            </div>
+            <nav className="account-nav" aria-label="Quản lý tài khoản">
             {[
-              { id: 'profile', label: user ? `Hồ sơ (${user.fullName})` : 'Đăng nhập / Đăng ký' },
-              { id: 'orders', label: `Đơn hàng của tôi (${orders.length})` },
-              { id: 'wishlist', label: `Sản phẩm yêu thích (${wishlist.length})` },
-              { id: 'vouchers', label: `Kho mã giảm giá (${vouchers.length})` },
+              { id: 'profile', label: 'Hồ sơ của tôi', count: null },
+              { id: 'orders', label: 'Đơn hàng', count: orders.length },
+              { id: 'wishlist', label: 'Yêu thích', count: wishlist.length },
+              { id: 'vouchers', label: 'Mã giảm giá', count: vouchers.length },
             ].map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={tab === item.id ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'}
+                className={`account-nav-item${tab === item.id ? ' is-active' : ''}`}
+                aria-current={tab === item.id ? 'page' : undefined}
                 onClick={() => setTab(item.id as typeof tab)}
               >
-                {item.label}
+                <span>{item.label}</span>{item.count !== null && <span className="account-nav-count">{item.count}</span>}
               </button>
             ))}
-          </div>
+            </nav>
+            <button type="button" className="account-sidebar-logout" onClick={handleLogout}>Đăng xuất</button>
+          </aside>
+
+          <div className="account-content">
+            <div className="account-content-heading">
+              <span className="eyebrow">{tabCopy.eyebrow}</span>
+              <h2>{tabCopy.title}</h2>
+              <p>{tabCopy.description}</p>
+            </div>
 
           {feedback ? (
-            <div
-              role="status"
-              style={{
-                padding: '12px 16px',
-                borderRadius: '12px',
-                background: '#e6f4ee',
-                border: '1px solid #b7e1ce',
-                color: '#1e6b52',
-                fontWeight: 600,
-              }}
-            >
+            <div role="status" className="account-feedback">
               {feedback}
             </div>
           ) : null}
 
-          {/* TAB 1: PROFILE / LOGIN */}
+          {/* TAB 1: PROFILE */}
           {tab === 'profile' ? (
-            user ? (
-              <div className="surface" style={{ padding: '28px', display: 'grid', gap: '16px', maxWidth: '580px' }}>
-                <span className="eyebrow">Thành viên Mây &amp; Len</span>
-                <h2 style={{ margin: 0 }}>{user.fullName}</h2>
-                <div className="muted">Email: <strong>{user.email}</strong></div>
-                <div className="muted">Vai trò RBAC: <strong>{user.role.toUpperCase()}</strong></div>
-                {user.emailVerified === false ? <div role="status">Email chưa được xác minh. Vui lòng kiểm tra hộp thư.
-                  <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
-                    const res = await fetch(`${API_BASE}/auth/resend-verification`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: user.email }) });
-                    setFeedback(res.ok ? 'Đã gửi lại hướng dẫn xác minh email.' : 'Chưa thể gửi lại email lúc này.');
-                  }}>Gửi lại email</button>
-                </div> : null}
-                <form onSubmit={async (event) => {
-                  event.preventDefault();
-                  const input = ChangePasswordInputSchema.safeParse({ currentPassword, newPassword });
-                  if (!input.success) { setFeedback(input.error.issues[0]?.message ?? 'Mật khẩu không hợp lệ'); return; }
-                  const response = await memberFetch(`${API_BASE}/auth/change-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input.data) });
-                  if (response.ok) { clearMemberSession(); setUser(null); setToken(null); setFeedback('Đã đổi mật khẩu. Vui lòng đăng nhập lại.'); }
-                  else setFeedback('Không thể đổi mật khẩu. Kiểm tra mật khẩu hiện tại.');
-                }} style={{ display: 'grid', gap: '8px' }}>
-                  <h3>Đổi mật khẩu</h3>
-                  <input aria-label="Mật khẩu hiện tại" type="password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
-                  <input aria-label="Mật khẩu mới" type="password" required minLength={8} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
-                  <button type="submit" className="btn btn-outline btn-sm">Đổi mật khẩu</button>
-                </form>
-                <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-                  <a className="btn btn-primary btn-sm" href="/products">
-                    Tiếp tục mua sắm
-                  </a>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={handleLogout}>
-                    Đăng xuất
-                  </button>
-                </div>
+              <div className="account-profile-grid">
+                <section className="surface account-info-card" aria-label="Thông tin cá nhân">
+                  <div className="account-info-head">
+                    <span className="account-profile-avatar" aria-hidden="true">{user.fullName.trim().charAt(0).toLocaleUpperCase('vi-VN')}</span>
+                    <div><span className="account-card-kicker">Thành viên Mây &amp; Len</span><h2>{user.fullName}</h2>
+                      <p>Thông tin dùng để nhận cập nhật về đơn hàng.</p></div>
+                  </div>
+                  <dl className="account-details">
+                    <div><dt>Họ và tên</dt><dd>{user.fullName}</dd></div>
+                    <div><dt>Địa chỉ email</dt><dd>{user.email}</dd></div>
+                    <div><dt>Số điện thoại</dt><dd>{deliveryPhone || 'Chưa có'}</dd></div>
+                    <div><dt>Địa chỉ nhận hàng gần nhất</dt><dd>{deliveryAddress || 'Chưa có đơn hàng nào'}</dd></div>
+                  </dl>
+                  <p className="account-delivery-note">Bạn có thể thay đổi số điện thoại và địa chỉ khi đặt hàng.</p>
+                </section>
               </div>
-            ) : (
-              <form
-                className="surface"
-                onSubmit={handleAuthSubmit}
-                style={{ padding: '28px', display: 'grid', gap: '16px', maxWidth: '480px' }}
-              >
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className={authMode === 'login' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'}
-                    onClick={() => setAuthMode('login')}
-                  >
-                    Đăng nhập
-                  </button>
-                  <button
-                    type="button"
-                    className={authMode === 'register' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'}
-                    onClick={() => setAuthMode('register')}
-                  >
-                    Tạo tài khoản mới
-                  </button>
-                </div>
-
-                {authMode === 'register' ? (
-                  <label style={{ display: 'grid', gap: '6px', fontSize: '.9rem', fontWeight: 600 }}>
-                    Họ và tên
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Nguyễn Minh Anh"
-                      style={{ height: '42px', padding: '0 12px', borderRadius: '10px', border: '1px solid var(--line)' }}
-                    />
-                  </label>
-                ) : null}
-
-                <label style={{ display: 'grid', gap: '6px', fontSize: '.9rem', fontWeight: 600 }}>
-                  Email
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="ban@example.com"
-                    style={{ height: '42px', padding: '0 12px', borderRadius: '10px', border: '1px solid var(--line)' }}
-                  />
-                </label>
-
-                <label style={{ display: 'grid', gap: '6px', fontSize: '.9rem', fontWeight: 600 }}>
-                  Mật khẩu (tối thiểu 8 ký tự)
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••"
-                    style={{ height: '42px', padding: '0 12px', borderRadius: '10px', border: '1px solid var(--line)' }}
-                  />
-                </label>
-
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting
-                    ? 'Đang xử lý...'
-                    : authMode === 'login'
-                      ? 'Đăng nhập ngay'
-                      : 'Đăng ký thành viên'}
-                </button>
-                {authMode === 'login' ? <button type="button" className="btn btn-outline btn-sm" onClick={async () => {
-                  const input = ForgotPasswordInputSchema.safeParse({ email });
-                  if (!input.success) { setFeedback('Nhập email hợp lệ để nhận liên kết đặt lại mật khẩu.'); return; }
-                  const response = await fetch(`${API_BASE}/auth/forgot-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input.data) });
-                  setFeedback(response.ok ? 'Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.' : 'Vui lòng chờ rồi thử lại.');
-                }}>Quên mật khẩu?</button> : null}
-              </form>
-            )
           ) : null}
 
           {/* TAB 2: ORDER HISTORY */}
@@ -323,12 +212,10 @@ export default function AccountPage() {
               {orders.length === 0 ? (
                 <div className="surface" style={{ padding: '28px' }}>
                   <p className="muted" style={{ marginBottom: '12px' }}>
-                    {user
-                      ? 'Bạn chưa có đơn hàng nào. Khám phá bộ sưu tập len & đồ handmade ngay nhé!'
-                      : 'Hãy đăng nhập để xem toàn bộ lịch sử đơn hàng của bạn, hoặc dùng tính năng Tra cứu đơn theo mã.'}
+                    Bạn chưa có đơn hàng nào. Khám phá bộ sưu tập len & đồ handmade ngay nhé!
                   </p>
-                  <a className="btn btn-primary btn-sm" href="/orders/track">
-                    Tra cứu đơn theo mã →
+                  <a className="btn btn-primary btn-sm" href="/products">
+                    Tiếp tục mua sắm →
                   </a>
                 </div>
               ) : (
@@ -336,12 +223,12 @@ export default function AccountPage() {
                   <div
                     key={order.orderCode}
                     className="surface"
-                    style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}
+                    style={{ overflow: 'hidden' }}
                   >
-                    <div>
-                      <strong>{order.orderCode}</strong> • <span className="muted">{order.paymentMethod}</span>
+                    <div style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}><div>
+                      <strong>{order.items[0]?.productName ?? 'Đơn hàng của bạn'}{order.items.length > 1 ? ` và ${order.items.length - 1} sản phẩm khác` : ''}</strong>
                       <div className="muted" style={{ fontSize: '.86rem' }}>
-                        {order.items.length} sản phẩm • Trạng thái: <strong>{order.status}</strong>
+                        Mã đơn: {order.orderCode} • {order.paymentMethod} • Trạng thái: <strong>{order.status}</strong>
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -352,24 +239,32 @@ export default function AccountPage() {
                         className="btn btn-outline btn-sm"
                         href={`/orders/track?code=${encodeURIComponent(order.orderCode)}`}
                       >
-                        Xem tiến độ
+                        Xem chi tiết
                       </a>
+                      {['DELIVERED', 'COMPLETED'].includes(order.status) && <button type="button" className="btn btn-outline btn-sm"
+                        onClick={() => setReturnOrderCode((current) => current === order.orderCode ? null : order.orderCode)}>
+                        Yêu cầu đổi trả
+                      </button>}
                     </div>
+                    </div>
+                    {returnRequests.filter((item) => item.orderCode === order.orderCode).map((item) => <p key={item.id}
+                      style={{ margin: '0 20px 12px' }} role="status">Yêu cầu {item.kind}: <strong>{item.status}</strong>
+                      {item.status === 'PENDING' && <button type="button" className="btn btn-outline btn-sm"
+                        onClick={() => void cancelReturnRequest(item.id)}>Rút yêu cầu</button>}</p>)}
+                    {returnOrderCode === order.orderCode && <ReturnRequestForm order={order}
+                      onSubmitted={() => loadSharedData(user, token)} />}
                   </div>
                 ))
               )}
             </div>
           ) : null}
 
-          {/* TAB 3: REDIS WISHLIST */}
+          {/* TAB 3: WISHLIST */}
           {tab === 'wishlist' ? (
             wishlist.length === 0 ? (
               <div className="surface" style={{ padding: '28px' }}>
-                <p className="muted" style={{ marginBottom: '12px' }}>
-                  Danh sách yêu thích (lưu trên Redis) hiện đang trống. Bấm nút <strong>Lưu yêu thích</strong> trên trang sản phẩm để lưu lại nhé!
-                </p>
                 <a className="btn btn-primary btn-sm" href="/products">
-                  Xem 20 sản phẩm
+                  Khám phá sản phẩm
                 </a>
               </div>
             ) : (
@@ -426,6 +321,7 @@ export default function AccountPage() {
               ))}
             </div>
           ) : null}
+        </div>
         </div>
       </section>
     </>

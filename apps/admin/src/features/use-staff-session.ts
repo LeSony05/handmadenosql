@@ -9,7 +9,7 @@ export function useStaffSession(allowArtisan = false, allowDelivery = false) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const saved = getAdminSession();
-    if (saved && (saved.user.role === 'admin' || allowArtisan && saved.user.role === 'artisan' ||
+    if (saved && (['admin', 'owner', 'order_staff', 'stock_staff'].includes(saved.user.role) || allowArtisan && saved.user.role === 'artisan' ||
       allowDelivery && saved.user.role === 'delivery')) setSession(saved);
     setReady(true);
   }, [allowArtisan, allowDelivery]);

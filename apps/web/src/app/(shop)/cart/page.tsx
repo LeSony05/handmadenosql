@@ -1,6 +1,6 @@
 import React from 'react';
-import { CustomerCommerceHub } from '@/features/commerce/customer-commerce-hub';
+import { CartPage as CartSelectionPage } from '@/features/commerce/cart-page';
 
 export default function CartPage() {
-  return <CustomerCommerceHub />;
+  return <CartSelectionPage />;
 }

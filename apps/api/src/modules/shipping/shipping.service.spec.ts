@@ -21,4 +21,17 @@ describe('ShippingService', () => {
     expect(custom.leadTimeDays).toBe(5);
     expect(custom.estimatedDeliveryDate).toBe('2026-12-16');
   });
+
+  it('quotes a current two-level address using its ward when no district exists', () => {
+    const result = shipping.quotes({ city: 'Thành phố Hồ Chí Minh', ward: 'Phường Bến Nghé',
+      items: item, subtotalVnd: 68000 });
+    expect(result.quotes).toHaveLength(2);
+    expect(result.quotes[0]?.feeVnd).toBe(40000);
+    expect(() => shipping.quotes({ city: 'Thành phố Hồ Chí Minh', items: item,
+      subtotalVnd: 68000 })).toThrow();
+  });
+
+  it('rejects GHN at checkout because the internal table is not a GHN price', () => {
+    expect(() => shipping.quote('Đà Nẵng', 'Hải Châu', item, 100000, 'GHN', now)).toThrow();
+  });
 });

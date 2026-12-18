@@ -1,9 +1,19 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { OrderDetail } from '@handmade/shared-types';
+import type { CartItemSnapshot, OrderDetail } from '@handmade/shared-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OrdersService } from './orders.service.js';
+import { OrdersService, allocateLineDiscounts } from './orders.service.js';
 import type { OrdersRepositoryPort } from './orders.repository.js';
 import type { VouchersService } from '../vouchers/vouchers.module.js';
+
+it('allocates odd voucher amounts to lines exactly and deterministically', () => {
+  const lines: CartItemSnapshot[] = [1, 1, 1].map((amount, index) => ({ productId: String(index), productSlug: String(index),
+    productCode: String(index), productName: String(index), variantSku: String(index),
+    variantLabel: 'Standard', unitPriceVnd: amount, quantity: 1, lineTotalVnd: amount,
+    visualTheme: 'coral' as const }));
+  allocateLineDiscounts(lines, 2);
+  expect(lines.map((line) => line.discountAllocatedVnd)).toEqual([1, 1, 0]);
+  expect(lines.reduce((sum, line) => sum + line.netLineTotalVnd!, 0)).toBe(1);
+});
 
 class InMemoryOrdersRepository implements OrdersRepositoryPort {
   private stockBySlug = new Map<string, { priceVnd: number; stock: number; name: string; code: string; id: string }>([
@@ -107,6 +117,18 @@ describe('OrdersService (COD Checkout & Atomic Inventory)', () => {
   beforeEach(() => {
     repo = new InMemoryOrdersRepository();
     service = new OrdersService(repo);
+  });
+
+  it('places an order with a current province and ward address without a district', async () => {
+    const order = await service.placeOrder({
+      userId: 'user-1',
+      shippingAddress: { recipientName: 'An Nguyễn', phone: '0901234567',
+        street: '12 Nguyễn Văn Bảo', ward: 'Phường Bến Nghé', city: 'Thành phố Hồ Chí Minh' },
+      items: [{ productSlug: 'tui-moc-daisy-mini', quantity: 1 }],
+    });
+    expect(order.shippingAddress).toMatchObject({ city: 'Thành phố Hồ Chí Minh', ward: 'Phường Bến Nghé' });
+    expect(order.shippingAddress.district).toBeUndefined();
+    expect(order.shippingFeeVnd).toBe(40000);
   });
 
   it('applies a public voucher to the authoritative subtotal and records its use', async () => {

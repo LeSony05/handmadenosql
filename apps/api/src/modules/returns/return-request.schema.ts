@@ -13,12 +13,14 @@ export class ReturnRequestRecord {
   @Prop({ type: String, required: true }) status!: z.infer<typeof ReturnRequestStatusSchema>;
   @Prop({ type: String, required: true }) reason!: string;
   @Prop({ type: String, required: true }) detail!: string;
-  @Prop({ type: [Object], default: [] }) items!: Array<{ productSlug: string; quantity: number }>;
+  @Prop({ type: [Object], default: [] }) items!: Array<{ productSlug: string; variantSku?: string;
+    orderLineIndex?: number; quantity: number }>;
   @Prop({ type: [String], default: [] }) photoUrls!: string[];
   @Prop({ type: String, unique: true, sparse: true }) activeKey?: string;
   @Prop({ type: String }) rejectionReason?: string;
   @Prop({ type: String }) refundReference?: string;
   @Prop({ type: Number }) refundAmountVnd?: number;
+  @Prop({ type: String }) refundEvidenceUrl?: string;
   @Prop({ type: [Object], default: [] }) auditTrail!: z.infer<typeof ReturnAuditEntrySchema>[];
   createdAt?: Date;
   updatedAt?: Date;

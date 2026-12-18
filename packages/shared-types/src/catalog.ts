@@ -238,6 +238,7 @@ export type CreateProductInput = z.infer<typeof CreateProductInputSchema>;
 
 export const UpdateProductInputSchema = CreateProductInputSchema.partial().extend({
   expectedUpdatedAt: z.string().datetime().optional(),
+  changeReason: z.string().trim().min(10).max(500).optional(),
 }).refine(
   ({ expectedUpdatedAt: _expected, ...fields }) => Object.keys(fields).length > 0,
   { message: 'Cần ít nhất một trường để cập nhật' },

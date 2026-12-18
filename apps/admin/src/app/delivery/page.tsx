@@ -18,7 +18,7 @@ export default function DeliveryPage() {
   const [codCollected, setCodCollected] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const isAdmin = session?.user.role === 'admin';
+  const isAdmin = session ? ['admin', 'owner', 'order_staff'].includes(session.user.role) : false;
 
   const refresh = useCallback(async () => {
     if (!session) return;
@@ -59,11 +59,17 @@ export default function DeliveryPage() {
     event.preventDefault();
     if (!session) return;
     const form = event.currentTarget;
+    const fields = new FormData(form);
     setBusy(true); setMessage('');
     try {
       const response = await adminFetch(`${API}/auth/delivery-staff`, {
         method: 'POST', headers: { Authorization: `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        body: JSON.stringify({
+          fullName: fields.get('deliveryStaffFullName'),
+          email: fields.get('deliveryStaffEmail'),
+          phone: fields.get('deliveryStaffPhone'),
+          password: fields.get('deliveryStaffPassword'),
+        }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message ?? 'Không tạo được tài khoản nhân viên.');
@@ -80,7 +86,7 @@ export default function DeliveryPage() {
     ? orders.filter((order) => order.deliveryAssignedTo || order.status === 'PACKAGING' && order.shipping?.carrierCode !== 'GHN')
     : orders.filter((order) => ['PACKAGING', 'SHIPPING', 'DELIVERY_FAILED', 'DELIVERED'].includes(order.status));
 
-  return <div style={{ display: 'grid', gap: 20 }}>
+  return <div className="delivery-page">
     <section className="admin-card">
       <span className="eyebrow">Vận hành cửa hàng</span>
       <h1>Bộ phận giao hàng</h1>
@@ -90,14 +96,15 @@ export default function DeliveryPage() {
       <button type="button" className="btn btn-outline" onClick={() => void refresh()}>Làm mới đơn</button>
     </section>
 
-    {isAdmin && <section className="admin-card">
-      <h2>Tạo tài khoản nhân viên giao hàng</h2>
-      <form onSubmit={createDriver} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <label className="field">Họ và tên<input name="fullName" minLength={2} maxLength={100} required /></label>
-        <label className="field">Email<input name="email" type="email" required /></label>
-        <label className="field">Số điện thoại<input name="phone" type="tel" pattern="(0|\\+84)[35789][0-9]{8}" required /></label>
-        <label className="field">Mật khẩu ban đầu<input name="password" type="password" minLength={8} required /></label>
-        <button className="btn btn-primary" type="submit" disabled={busy}>Tạo nhân viên</button>
+    {isAdmin && <section className="admin-card delivery-staff-card">
+      <div className="admin-card-head"><div><h2>Tạo tài khoản nhân viên giao hàng</h2>
+        <p className="muted">Nhân viên sẽ dùng tài khoản này để xem và cập nhật các đơn được phân công.</p></div></div>
+      <form onSubmit={createDriver} autoComplete="off" className="delivery-staff-form">
+        <label className="field">Họ và tên<input name="deliveryStaffFullName" autoComplete="off" minLength={2} maxLength={100} required /></label>
+        <label className="field">Email nhân viên<input name="deliveryStaffEmail" type="email" autoComplete="off" required /></label>
+        <label className="field">Số điện thoại<input name="deliveryStaffPhone" type="tel" autoComplete="off" pattern="(0|\\+84)[35789][0-9]{8}" required /></label>
+        <label className="field">Mật khẩu ban đầu<input name="deliveryStaffPassword" type="password" autoComplete="new-password" minLength={8} required /></label>
+        <div className="delivery-staff-actions"><button className="btn btn-primary" type="submit" disabled={busy}>Tạo nhân viên</button></div>
       </form>
     </section>}
 
@@ -111,7 +118,8 @@ export default function DeliveryPage() {
               <span className="muted">{order.shippingAddress.recipientName} · {order.shippingAddress.phone}</span></div>
             <strong>{order.paymentMethod === 'COD' ? `Thu hộ ${formatVnd(order.codAmountVnd ?? order.totalVnd)}` : 'Đã thanh toán trước'}</strong>
           </div>
-          <p>{order.shippingAddress.street}, {order.shippingAddress.ward}, {order.shippingAddress.district}, {order.shippingAddress.city}</p>
+          <p>{[order.shippingAddress.street, order.shippingAddress.ward, order.shippingAddress.district,
+            order.shippingAddress.city].filter(Boolean).join(', ')}</p>
           <p className="muted">{order.items.map((item) => `${item.productName} ×${item.quantity}`).join(' · ')}</p>
           {order.deliveryAssignedTo && <p>Nhân viên: <strong>{order.deliveryAssignedTo.driverName}</strong>
             {order.deliveryAssignedTo.pickedUpAt ? ' · Đã nhận kiện' : ' · Chờ nhận kiện'}</p>}

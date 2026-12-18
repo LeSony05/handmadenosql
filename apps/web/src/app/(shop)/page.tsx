@@ -33,8 +33,7 @@ export default async function HomePage() {
               Một cuộn len, <span className="scribble">ngàn ý tưởng.</span>
             </h1>
             <p>
-              Len sợi, bộ kit và món quà móc tay được chọn cho người thích tự làm.
-              Chọn màu, tính số cuộn cần dùng rồi bắt đầu ngay tại tiệm.
+              Chọn len theo màu và lô nhuộm, tìm bộ kit để bắt đầu hoặc chọn một món quà móc tay từ tiệm Đà Lạt.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary" href="/products">
@@ -45,9 +44,9 @@ export default async function HomePage() {
               </a>
             </div>
             <div className="hero-metrics">
-              <span>Chọn theo lô nhuộm</span>
-              <span>Tính số cuộn tự động</span>
-              <span>Theo dõi đơn hàng</span>
+              <span>Len sợi &amp; dụng cụ</span>
+              <span>Kit DIY</span>
+              <span>Đồ móc tay</span>
             </div>
           </div>
 
@@ -63,7 +62,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Clean Editorial Categories */}
       <section className="section" id="categories">
         <div className="container">
           <div className="section-head">
@@ -75,14 +73,16 @@ export default async function HomePage() {
               Xem tất cả sản phẩm
             </a>
           </div>
+          {categories.length === 0 && <p className="muted">Danh mục đang được cập nhật. Bạn có thể xem sản phẩm hiện có hoặc quay lại sau.</p>}
           <div className="category-grid">
-            {categories.map((category) => (
+            {categories.map((category, index) => (
               <a
                 key={category.slug}
                 href={`/products?category=${category.slug}`}
                 className="category-card"
               >
                 <div>
+                  <span className="category-index">{String(index + 1).padStart(2, '0')}</span>
                   <h3>{category.name}</h3>
                   <p>{category.description}</p>
                 </div>
@@ -102,14 +102,14 @@ export default async function HomePage() {
               <h2>Sản phẩm nổi bật tại tiệm</h2>
             </div>
             <a className="btn btn-outline btn-sm" href="/products">
-              Xem toàn bộ 20 sản phẩm
+              Xem tất cả sản phẩm
             </a>
           </div>
 
           {loadError ? (
             <CatalogEmptyState
-              title="Đang đánh thức máy chủ API..."
-              description={`Hệ thống đang kết nối tới cụm dữ liệu (${loadError}). Vui lòng tải lại sau vài giây.`}
+              title="Chưa tải được sản phẩm"
+              description="Kết nối tới cửa hàng đang gián đoạn. Vui lòng tải lại trang sau ít phút."
             />
           ) : (
             <div className="product-grid">
@@ -123,7 +123,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Clean Live Flash Sale & Top Hot Leaderboard (Redis) */}
       <FlashSaleLeaderboard />
     </>
   );

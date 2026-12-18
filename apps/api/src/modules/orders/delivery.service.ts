@@ -92,6 +92,7 @@ export class DeliveryService {
     if (action === 'DELIVERED' && existing.paymentMethod === 'COD' && existing.codStatus === 'PENDING_COLLECTION') {
       set.codStatus = 'COLLECTED_BY_CARRIER';
       set.codCollectedAt = new Date(now);
+      set.codCollectedVnd = input.codCollectedVnd;
     }
     const updated = await this.orders.findOneAndUpdate({ orderCode, status: currentStatus,
       'deliveryAssignedTo.driverId': driverId, 'shipping.carrierCode': { $ne: 'GHN' } }, {

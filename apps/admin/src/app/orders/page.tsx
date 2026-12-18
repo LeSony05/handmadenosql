@@ -33,9 +33,9 @@ export default function AdminOrdersPage() {
     try {
       const [ordersRes, reviewsRes, usersRes, analyticsRes] = await Promise.all([
         adminFetch(`${DEFAULT_API_BASE}/orders`, { cache: 'no-store', headers }),
-        session.user.role === 'admin' ? adminFetch(`${DEFAULT_API_BASE}/reviews`, { cache: 'no-store', headers }) : null,
-        session.user.role === 'admin' ? adminFetch(`${DEFAULT_API_BASE}/auth/users`, { cache: 'no-store', headers }) : null,
-        session.user.role === 'admin' ? adminFetch(`${DEFAULT_API_BASE}/orders/analytics`, { cache: 'no-store', headers }) : null,
+        ['admin', 'owner'].includes(session.user.role) ? adminFetch(`${DEFAULT_API_BASE}/reviews`, { cache: 'no-store', headers }) : null,
+        ['admin', 'owner'].includes(session.user.role) ? adminFetch(`${DEFAULT_API_BASE}/auth/users`, { cache: 'no-store', headers }) : null,
+        ['admin', 'owner'].includes(session.user.role) ? adminFetch(`${DEFAULT_API_BASE}/orders/analytics`, { cache: 'no-store', headers }) : null,
       ]);
       if (ordersRes.status === 401) {
         setSession(null);
@@ -107,7 +107,9 @@ export default function AdminOrdersPage() {
     orderCode: string,
     nextStatus: OrderStatus,
     extra?: { note?: string; craftingAssignedTo?: CraftingAssignment; trackingNumber?: string;
-      carrierCode?: 'STANDARD' | 'EXPRESS'; deliveryFailureReason?: string; restockReturnedItems?: boolean },
+      carrierCode?: 'STANDARD' | 'EXPRESS'; deliveryFailureReason?: string; restockReturnedItems?: boolean;
+      redeliveryScheduledFor?: string; redeliveryCustomerConfirmed?: boolean; redeliveryFeeVnd?: number;
+      returnReceivedConfirmed?: boolean; returnReceiptNote?: string },
   ) {
     try {
       const res = await adminFetch(
@@ -123,6 +125,11 @@ export default function AdminOrdersPage() {
             ...(extra?.carrierCode ? { carrierCode: extra.carrierCode } : {}),
             ...(extra?.deliveryFailureReason ? { deliveryFailureReason: extra.deliveryFailureReason } : {}),
             ...(extra?.restockReturnedItems !== undefined ? { restockReturnedItems: extra.restockReturnedItems } : {}),
+            ...(extra?.redeliveryScheduledFor ? { redeliveryScheduledFor: extra.redeliveryScheduledFor } : {}),
+            ...(extra?.redeliveryCustomerConfirmed !== undefined ? { redeliveryCustomerConfirmed: extra.redeliveryCustomerConfirmed } : {}),
+            ...(extra?.redeliveryFeeVnd !== undefined ? { redeliveryFeeVnd: extra.redeliveryFeeVnd } : {}),
+            ...(extra?.returnReceivedConfirmed !== undefined ? { returnReceivedConfirmed: extra.returnReceivedConfirmed } : {}),
+            ...(extra?.returnReceiptNote ? { returnReceiptNote: extra.returnReceiptNote } : {}),
           }),
         },
       );
@@ -137,10 +144,11 @@ export default function AdminOrdersPage() {
     }
   }
 
-  async function handleUpdateCodStatus(orderCode: string, status: 'COLLECTED_BY_CARRIER' | 'REMITTED_TO_SHOP' | 'FAILED') {
+  async function handleUpdateCodStatus(orderCode: string, status: 'COLLECTED_BY_CARRIER' | 'REMITTED_TO_SHOP' | 'FAILED',
+    details?: { collectedVnd?: number; feeVnd?: number; remittedVnd?: number; reconciliationReference?: string }) {
     try {
       const response = await adminFetch(`${DEFAULT_API_BASE}/orders/${encodeURIComponent(orderCode)}/cod-status`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ status }),
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ status, ...details }),
       });
       if (!response.ok) throw new Error(((await response.json()) as { message?: string }).message ?? 'Không thể đối soát COD');
       setFeedback(`Đã cập nhật COD cho ${orderCode}`);
@@ -215,9 +223,9 @@ export default function AdminOrdersPage() {
     <div>
       <div className="admin-head">
         <div>
-          <span className="eyebrow">Điều phối vận hành NoSQL</span>
-          <h1>Đơn hàng COD • Đánh giá • Khách hàng</h1>
-          <p>Xác nhận đơn hàng, hoàn kho tự động khi hủy và phản hồi đánh giá đã xác minh.</p>
+          <span className="eyebrow">Quản lý đơn hàng</span>
+          <h1>{session?.user.role === 'order_staff' ? 'Cập nhật tiến độ đơn hàng' : 'Đơn hàng COD • Đánh giá • Khách hàng'}</h1>
+          <p>{session?.user.role === 'order_staff' ? 'Theo dõi và cập nhật trạng thái giao nhận của đơn.' : 'Xác nhận đơn hàng, hoàn kho tự động khi hủy và phản hồi đánh giá đã xác minh.'}</p>
         </div>
       </div>
 
@@ -237,8 +245,8 @@ export default function AdminOrdersPage() {
         </div>
       ) : null}
 
-      {session?.user.role === 'admin' && <>
-        <form className="admin-card" onSubmit={createArtisan}>
+      {session && ['admin', 'owner', 'order_staff'].includes(session.user.role) && <>
+        {['admin', 'owner'].includes(session.user.role) && <form className="admin-card" onSubmit={createArtisan}>
           <h2>Tạo tài khoản thợ</h2>
           <div className="form-grid">
             <label className="field">Họ và tên<input name="fullName" required minLength={2} /></label>
@@ -246,19 +254,20 @@ export default function AdminOrdersPage() {
             <label className="field">Mật khẩu<input name="password" type="password" minLength={8} autoComplete="new-password" required /></label>
           </div>
           <button className="mini-btn" type="submit">Tạo tài khoản</button>
-        </form>
+        </form>}
         <AdminOrdersManager
+        staffMode={session.user.role === 'order_staff'}
         orders={orders}
         reviews={reviews}
         users={users}
         analytics={analytics}
         onUpdateOrderStatus={handleUpdateOrderStatus}
-        onCreateShipment={handleCreateShipment}
-        onPrintShipmentLabel={handlePrintShipmentLabel}
-        onReplyReview={handleReplyReview}
-        onSyncRatings={handleSyncRatings}
-        onReconcilePayment={handleReconcilePayment}
-        onUpdateCodStatus={handleUpdateCodStatus}
+        onCreateShipment={['admin', 'owner'].includes(session.user.role) ? handleCreateShipment : undefined}
+        onPrintShipmentLabel={['admin', 'owner'].includes(session.user.role) ? handlePrintShipmentLabel : undefined}
+        onReplyReview={['admin', 'owner'].includes(session.user.role) ? handleReplyReview : undefined}
+        onSyncRatings={['admin', 'owner'].includes(session.user.role) ? handleSyncRatings : undefined}
+        onReconcilePayment={['admin', 'owner'].includes(session.user.role) ? handleReconcilePayment : undefined}
+        onUpdateCodStatus={['admin', 'owner'].includes(session.user.role) ? handleUpdateCodStatus : undefined}
         />
       </>}
       {session?.user.role === 'artisan' && (

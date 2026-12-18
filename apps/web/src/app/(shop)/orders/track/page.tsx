@@ -2,16 +2,18 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { formatVnd, orderStatusLabel, PublicOrderLookupSchema } from '@handmade/shared-types';
+import { formatVnd, orderStatusLabel, PublicOrderLookupSchema, type OrderDetail } from '@handmade/shared-types';
+import { getMemberSession, memberFetch } from '../../../../features/commerce/storefront-session';
+import './order-track.css';
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 const LIFECYCLE_STEPS = [
   { key: 'PENDING', label: 'Chờ xác nhận' },
   { key: 'CONFIRMED', label: 'Đã xác nhận' },
-  { key: 'CRAFTING', label: 'Thợ đang móc' },
-  { key: 'PACKAGING', label: 'Kiểm định QC' },
+  { key: 'CRAFTING', label: 'Đang chế tác' },
+  { key: 'PACKAGING', label: 'Đang đóng gói' },
   { key: 'SHIPPING', label: 'Đang giao hàng' },
   { key: 'DELIVERED', label: 'Đã giao hàng' },
   { key: 'COMPLETED', label: 'Hoàn thành' },
@@ -33,6 +35,7 @@ interface TrackedOrder {
   statusHistory: Array<{ status: string; note?: string; timestamp?: string }>;
   items: Array<{
     productName: string;
+    productSlug?: string;
     quantity: number;
     unitPriceVnd: number;
     variantLabel: string;
@@ -40,33 +43,109 @@ interface TrackedOrder {
   }>;
 }
 
+function timelineTime(value?: string) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleString('vi-VN', {
+    hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric',
+  });
+}
+
 function OrderTrackContent() {
   const searchParams = useSearchParams();
-  const [code, setCode] = useState(searchParams.get('code') ?? '');
+  const initialCode = searchParams.get('code');
+  const [code, setCode] = useState(initialCode ?? '');
   const [identity, setIdentity] = useState('');
+  const [otp, setOtp] = useState('');
+  const [verificationRequested, setVerificationRequested] = useState(false);
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [memberMode, setMemberMode] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function loadMemberOrder(orderCode: string) {
+    const trimmed = orderCode.trim();
+    if (!trimmed) { setError('Nhập mã đơn hàng.'); return; }
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    setOrder(null);
+    try {
+      const response = await memberFetch(`${API_BASE}/orders/${encodeURIComponent(trimmed)}`, { cache: 'no-store' });
+      if (response.status === 404) {
+        setMemberMode(false);
+        setNotice('Đơn này không thuộc tài khoản hiện tại. Bạn có thể tra cứu bằng email đặt hàng.');
+        return;
+      }
+      if (!response.ok) {
+        setError('Không thể tải đơn hàng. Vui lòng thử lại.');
+        return;
+      }
+      const detail = await response.json() as OrderDetail;
+      setOrder({
+        orderCode: detail.orderCode,
+        status: detail.status,
+        paymentMethod: detail.paymentMethod,
+        codStatus: detail.codStatus,
+        shipping: detail.shipping ? { ...detail.shipping, trackingNumber: detail.shipping.trackingNumber ?? '' } : null,
+        totalVnd: detail.totalVnd,
+        createdAt: detail.createdAt,
+        recipientCity: detail.shippingAddress.city,
+        craftingAssignedTo: detail.craftingAssignedTo,
+        statusHistory: detail.statusHistory ?? [],
+        items: detail.items,
+      });
+    } catch {
+      setError('Không thể kết nối để tải đơn hàng. Vui lòng thử lại.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function lookupOrder(orderCode: string) {
     const trimmed = orderCode.trim();
-    const credentials = identity.includes('@') ? { email: identity.trim() } : { phoneLast4: identity.trim() };
-    const parsed = PublicOrderLookupSchema.safeParse({ orderCode: trimmed, ...credentials });
-    if (!parsed.success) { setError('Nhập mã đơn và email hoặc 4 số cuối số điện thoại đặt hàng.'); return; }
+    const parsed = PublicOrderLookupSchema.safeParse({ orderCode: trimmed, email: identity.trim() });
+    if (!parsed.success) { setError('Nhập mã đơn và email đặt hàng hợp lệ.'); return; }
     setLoading(true);
     setError(null);
+    setNotice(null);
     setOrder(null);
     try {
-      const res = await fetch(
-        `${API_BASE}/nosql-lab/orders/track/${encodeURIComponent(trimmed)}?${new URLSearchParams(parsed.data.email ? { email: parsed.data.email } : { phoneLast4: parsed.data.phoneLast4! })}`,
-        { cache: 'no-store' },
-      );
-      const json = (await res.json()) as TrackedOrder & { message?: string };
+      const res = await fetch(`${API_BASE}/nosql-lab/orders/track/request`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed.data), cache: 'no-store',
+      });
+      const json = (await res.json()) as { message?: string };
       if (!res.ok) {
-        setError(json.message ?? 'Không tìm thấy đơn hàng với mã này.');
+        setError(json.message ?? 'Chưa thể gửi mã xác thực.');
         return;
       }
-      setOrder(json);
+      setVerificationRequested(true);
+      setNotice('Nếu mã đơn và email khớp, mã xác thực sẽ được gửi đến email đặt hàng.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function verifyOrder() {
+    setLoading(true);
+    setError(null);
+    try {
+      const verified = await fetch(`${API_BASE}/nosql-lab/orders/track/verify`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderCode: code.trim(), email: identity.trim(), otp: otp.trim() }), cache: 'no-store',
+      });
+      if (!verified.ok) { setError('Mã xác thực không hợp lệ hoặc đã hết hạn.'); return; }
+      const { token } = (await verified.json()) as { token: string };
+      const response = await fetch(`${API_BASE}/nosql-lab/orders/track/${encodeURIComponent(code.trim())}`, {
+        headers: { 'x-order-lookup-token': token }, cache: 'no-store',
+      });
+      if (!response.ok) { setError('Không thể tải đơn hàng. Vui lòng thử lại.'); return; }
+      setOrder((await response.json()) as TrackedOrder);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -75,20 +154,50 @@ function OrderTrackContent() {
   }
 
   useEffect(() => {
-    const initial = searchParams.get('code');
-    if (initial) setCode(initial);
-  }, [searchParams]);
+    if (!initialCode) {
+      window.location.replace('/account?tab=orders');
+      return;
+    }
+    setCode(initialCode);
+    const session = getMemberSession();
+    if (session) {
+      setMemberMode(true);
+      setIdentity(session.user.email);
+      void loadMemberOrder(initialCode);
+    }
+    setSessionChecked(true);
+  }, [initialCode]);
 
-  const activeIdx = order
-    ? ['DELIVERY_FAILED', 'RETURNED'].includes(order.status) ?
-      LIFECYCLE_STEPS.findIndex((s) => s.key === 'SHIPPING') :
-      LIFECYCLE_STEPS.findIndex((s) => s.key === order.status)
-    : -1;
+  const terminalStatus = order ? ['CANCELLED', 'DELIVERY_FAILED', 'RETURNED'].includes(order.status) : false;
+  const currentStepIndex = order ? LIFECYCLE_STEPS.findIndex((step) => step.key === order.status) : -1;
+  const reachedStepIndex = order ? currentStepIndex >= 0 ? currentStepIndex : Math.max(0,
+    ...order.statusHistory.map((entry) => LIFECYCLE_STEPS.findIndex((step) => step.key === entry.status))) : -1;
+  const timelineSteps = order ? LIFECYCLE_STEPS.filter((step, index) =>
+    (terminalStatus ? index <= reachedStepIndex : index >= reachedStepIndex) || index === 0 ||
+    order.statusHistory.some((entry) => entry.status === step.key)) : [];
+
+  if (!sessionChecked) return <div className="container section" role="status">Đang tải đơn hàng...</div>;
 
   return (
+    <>
+    <div className="page-hero">
+      <div className="container">
+        <div className="breadcrumbs">
+          <a href="/">Trang chủ</a>
+          <span>/</span>
+          <span>{memberMode ? 'Chi tiết đơn hàng' : 'Theo dõi đơn hàng'}</span>
+        </div>
+        <h1>{memberMode ? 'Chi tiết đơn hàng' : 'Theo dõi đơn hàng'}</h1>
+        <p>{memberMode
+          ? 'Theo dõi trạng thái và hành trình giao hàng của đơn bạn đã đặt.'
+          : 'Xác thực email đặt hàng để xem trạng thái và hành trình giao hàng.'}</p>
+      </div>
+    </div>
     <section className="section">
       <div className="container" style={{ maxWidth: '860px', display: 'grid', gap: '24px' }}>
-        <form
+        {memberMode ? (
+          <a href="/account?tab=orders" className="btn btn-outline" style={{ justifySelf: 'start' }}>← Đơn hàng của tôi</a>
+        ) : <form
           className="surface"
           onSubmit={(e) => {
             e.preventDefault();
@@ -101,7 +210,7 @@ function OrderTrackContent() {
             aria-label="Nhập mã đơn hàng"
             placeholder="Nhập mã đơn hàng (ví dụ: ML-...)"
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => { setCode(e.target.value); setOrder(null); setVerificationRequested(false); setNotice(null); }}
             style={{
               flex: '1 1 280px',
               height: '46px',
@@ -110,11 +219,21 @@ function OrderTrackContent() {
               border: '1px solid var(--line)',
             }}
           />
-          <input type="text" aria-label="Email hoặc 4 số cuối điện thoại đặt hàng" placeholder="Email hoặc 4 số cuối điện thoại" value={identity} onChange={(e) => setIdentity(e.target.value)} required style={{ flex: '1 1 220px', height: '46px', padding: '0 16px', borderRadius: '999px', border: '1px solid var(--line)' }} />
+          <input type="email" aria-label="Email đặt hàng" placeholder="Email đặt hàng" value={identity} onChange={(e) => { setIdentity(e.target.value); setVerificationRequested(false); setOrder(null); setNotice(null); }} required style={{ flex: '1 1 220px', height: '46px', padding: '0 16px', borderRadius: '999px', border: '1px solid var(--line)' }} />
           <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Đang tra cứu...' : 'Tra cứu tiến độ'}
+            {loading ? 'Đang xử lý...' : 'Gửi mã xác thực'}
           </button>
-        </form>
+        </form>}
+
+        {memberMode && code && loading ? <p role="status">Đang tải chi tiết đơn hàng...</p> : null}
+
+        {notice ? <p role="status" className="muted" style={{ margin: 0 }}>{notice}</p> : null}
+
+        {verificationRequested && !order ? <form className="surface" onSubmit={(event) => { event.preventDefault(); void verifyOrder(); }} style={{ padding: '24px', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <label htmlFor="order-otp">Nhập mã 6 số đã gửi đến email</label>
+          <input id="order-otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value)} required />
+          <button type="submit" className="btn btn-primary" disabled={loading}>Xác thực và xem đơn</button>
+        </form> : null}
 
         {error ? (
           <div
@@ -150,43 +269,41 @@ function OrderTrackContent() {
               </div>
             </div>
 
-            {/* Order progress */}
-            {order.status !== 'CANCELLED' ? (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))',
-                  gap: '10px',
-                }}
-              >
-                {LIFECYCLE_STEPS.map((step, idx) => {
-                  const done = idx <= activeIdx;
-                  return (
-                    <div
-                      key={step.key}
-                      style={{
-                        padding: '12px',
-                        borderRadius: '12px',
-                        border: done ? '1.5px solid var(--coral)' : '1px solid var(--line)',
-                        background: done ? 'var(--coral-soft)' : '#faf8f5',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div style={{ fontSize: '.74rem', fontWeight: 800, color: done ? 'var(--coral-dark)' : 'var(--muted)' }}>
-                        Bước {idx + 1}
-                      </div>
-                      <div style={{ fontSize: '.84rem', fontWeight: 700, marginTop: '2px' }}>
-                        {step.label}
-                      </div>
+            <section aria-labelledby="order-timeline-title" className="order-timeline-section">
+              <div className="order-timeline-heading">
+                <h3 id="order-timeline-title">Tiến độ đơn hàng</h3>
+                <span>{orderStatusLabel(order.status)}</span>
+              </div>
+              <ol className="order-timeline" aria-label="Tiến độ đơn hàng">
+                {timelineSteps.map((step) => {
+                  const index = LIFECYCLE_STEPS.findIndex((entry) => entry.key === step.key);
+                  const current = !terminalStatus && step.key === order.status;
+                  const upcoming = index > reachedStepIndex;
+                  const event = [...order.statusHistory].reverse().find((entry) => entry.status === step.key);
+                  const time = timelineTime(event?.timestamp ?? (step.key === 'PENDING' ? order.createdAt : undefined));
+                  return <li key={step.key} className={`order-timeline-item ${current ? 'is-current' : upcoming ? 'is-upcoming' : 'is-done'}`}
+                    aria-current={current ? 'step' : undefined}>
+                    <span className="order-timeline-dot" aria-hidden="true" />
+                    <div className="order-timeline-content">
+                      <strong>{step.label}</strong>
+                      <span>{time ?? (current ? 'Đang thực hiện' : upcoming ? 'Chưa bắt đầu' : 'Đã qua bước này')}</span>
+                      {event?.note ? <p>{event.note}</p> : null}
                     </div>
-                  );
+                  </li>;
                 })}
-              </div>
-            ) : (
-              <div style={{ padding: '12px 16px', borderRadius: '12px', background: '#fef2f2', color: '#991b1b', fontWeight: 600 }}>
-                Đơn hàng này đã bị hủy và hoàn kho tự động.
-              </div>
-            )}
+                {terminalStatus ? <li className="order-timeline-item is-current" aria-current="step">
+                  <span className="order-timeline-dot" aria-hidden="true" />
+                  <div className="order-timeline-content">
+                    <strong>{orderStatusLabel(order.status)}</strong>
+                    <span>{timelineTime([...order.statusHistory].reverse().find((entry) => entry.status === order.status)?.timestamp) ?? 'Đang cập nhật'}</span>
+                  </div>
+                </li> : null}
+              </ol>
+            </section>
+
+            {order.status === 'CANCELLED' ? <div role="status" className="order-state-note">
+              Đơn hàng này đã bị hủy.
+            </div> : null}
 
             {order.status === 'DELIVERY_FAILED' && <div role="status" style={{ padding: '12px 16px', borderRadius: '12px', background: '#fff4e6', color: '#7d4a16' }}>
               Giao hàng chưa thành công. Shop sẽ liên hệ để sắp xếp giao lại hoặc hoàn hàng.
@@ -216,55 +333,40 @@ function OrderTrackContent() {
                 order.codStatus === 'COLLECTED_BY_CARRIER' ? 'Đơn vị vận chuyển đã thu, đang chờ đối soát' : 'Chưa thu/đối soát'}</p>}
             </div>}
 
-            <div style={{ display: 'grid', gap: '8px' }}>
-              <strong>Sản phẩm trong đơn ({order.items.length}):</strong>
+            <section className="order-products" aria-label="Sản phẩm trong đơn">
+              <h3>Sản phẩm trong đơn ({order.items.length})</h3>
               {order.items.map((it, i) => (
-                <div
-                  key={i}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    padding: '10px 14px',
-                    borderRadius: '10px',
-                    border: '1px solid var(--line)',
-                  }}
-                >
-                  <div>
-                    <strong>{it.productName}</strong> × {it.quantity}
+                <div key={`${it.productSlug ?? it.productName}-${i}`} className="order-product-row">
+                  <div className="order-product-info">
+                    <strong>{it.productName}</strong>
+                    <span className="muted">{it.variantLabel} · Số lượng {it.quantity}</span>
                     {it.customOptions?.engravedName ? (
                       <div className="muted" style={{ fontSize: '.8rem' }}>
                         Cá nhân hóa: {it.customOptions.engravedName}
                       </div>
                     ) : null}
                   </div>
-                  <span className="money">{formatVnd(it.unitPriceVnd * it.quantity)}</span>
+                  <div className="order-product-actions">
+                    <strong className="money">{formatVnd(it.unitPriceVnd * it.quantity)}</strong>
+                    {it.productSlug ? <a className="btn btn-outline btn-sm" href={`/products/${encodeURIComponent(it.productSlug)}`}>
+                      Xem lại sản phẩm
+                    </a> : null}
+                  </div>
                 </div>
               ))}
-            </div>
+            </section>
           </div>
         ) : null}
       </div>
     </section>
+    </>
   );
 }
 
 export default function OrderTrackPage() {
   return (
-    <>
-      <div className="page-hero">
-        <div className="container">
-          <div className="breadcrumbs">
-            <a href="/">Trang chủ</a>
-            <span>/</span>
-            <span>Tra cứu đơn hàng</span>
-          </div>
-          <h1>Tra cứu tiến độ đơn hàng</h1>
-          <p>Nhập mã đơn hàng để theo dõi trực tiếp từng công đoạn chế tác thủ công và vận chuyển.</p>
-        </div>
-      </div>
-      <Suspense fallback={<div className="container section">Đang tải...</div>}>
-        <OrderTrackContent />
-      </Suspense>
-    </>
+    <Suspense fallback={<div className="container section">Đang tải...</div>}>
+      <OrderTrackContent />
+    </Suspense>
   );
 }

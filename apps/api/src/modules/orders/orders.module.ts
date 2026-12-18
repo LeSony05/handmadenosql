@@ -24,9 +24,13 @@ import {
   type Neo4jRecommendationGraphPort,
 } from '../recommendations/recommendations.service.js';
 import { Order, type OrderDocument, OrderSchema } from './order.schema.js';
+import { PaymentTransaction, PaymentTransactionSchema } from './payment-transaction.schema.js';
+import { StockMovement, StockMovementSchema } from './stock-movement.schema.js';
+import { CodSettlement, CodSettlementSchema } from './cod-settlement.schema.js';
 import { OrdersController } from './orders.controller.js';
 import { DeliveryController } from './delivery.controller.js';
 import { DeliveryService } from './delivery.service.js';
+import { GuestCheckoutService } from './guest-checkout.service.js';
 import { MongooseOrdersRepository, ORDERS_REPOSITORY } from './orders.repository.js';
 import {
   ORDER_SIDE_EFFECTS_PORT,
@@ -56,10 +60,10 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
     const actorId = order.userId ?? guestSessionId ?? 'guest';
 
     if (order.userId) {
-      await this.cartsService.clearCart('user', order.userId).catch(() => undefined);
+      await this.cartsService.removePurchasedItems('user', order.userId, order.items).catch(() => undefined);
     }
     if (guestSessionId) {
-      await this.cartsService.clearCart('guest', guestSessionId).catch(() => undefined);
+      await this.cartsService.removePurchasedItems('guest', guestSessionId, order.items).catch(() => undefined);
     }
 
     await this.activityLogsService
@@ -97,7 +101,10 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
     CartsModule,
     ActivityLogsModule,
     RecommendationsModule,
-    MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }, { name: Review.name, schema: ReviewSchema }]),
+    MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }, { name: Review.name, schema: ReviewSchema },
+      { name: PaymentTransaction.name, schema: PaymentTransactionSchema },
+      { name: StockMovement.name, schema: StockMovementSchema },
+      { name: CodSettlement.name, schema: CodSettlementSchema }]),
   ],
   controllers: [OrdersController, DeliveryController],
   providers: [
@@ -115,6 +122,7 @@ export class BestEffortOrderSideEffectsAdapter implements OrderSideEffectsPort {
     },
     OrdersService,
     DeliveryService,
+    GuestCheckoutService,
   ],
   exports: [OrdersService, ORDERS_REPOSITORY, MongooseModule],
 })

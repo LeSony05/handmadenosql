@@ -1,5 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Query } from '@nestjs/common';
-import { PublicOrderLookupSchema } from '@handmade/shared-types';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Inject, Ip, Param, Patch, Post, Query } from '@nestjs/common';
+import { PublicOrderLookupSchema, PublicOrderVerifySchema } from '@handmade/shared-types';
 import { AuthService } from '../auth/auth.service.js';
 import { NosqlLabService } from './nosql-lab.service.js';
 
@@ -80,11 +80,23 @@ export class NosqlLabController {
     );
   }
 
+  @Post('orders/track/request')
+  async requestOrderLookup(@Body() body: unknown, @Ip() ip: string) {
+    const parsed = PublicOrderLookupSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Cần mã đơn và email hợp lệ');
+    return this.nosqlLabService.requestOrderLookup(parsed.data.orderCode, parsed.data.email, ip);
+  }
+
+  @Post('orders/track/verify')
+  async verifyOrderLookup(@Body() body: unknown, @Ip() ip: string) {
+    const parsed = PublicOrderVerifySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Mã xác thực không hợp lệ');
+    return this.nosqlLabService.verifyOrderLookup(parsed.data.orderCode, parsed.data.email, parsed.data.otp, ip);
+  }
+
   @Get('orders/track/:orderCode')
-  async trackOrder(@Param('orderCode') orderCode: string, @Query('phoneLast4') phoneLast4?: string, @Query('email') email?: string) {
-    const parsed = PublicOrderLookupSchema.safeParse({ orderCode, phoneLast4, email });
-    if (!parsed.success) throw new BadRequestException({ message: 'Cần mã đơn và email hoặc 4 số cuối điện thoại', fieldErrors: parsed.error.flatten().fieldErrors });
-    return this.nosqlLabService.trackOrderPublic(parsed.data.orderCode, parsed.data.phoneLast4, parsed.data.email);
+  async trackOrder(@Param('orderCode') orderCode: string, @Headers('x-order-lookup-token') token?: string) {
+    return this.nosqlLabService.trackOrderPublic(orderCode, token);
   }
 
   @Get('users')
@@ -94,13 +106,19 @@ export class NosqlLabController {
     return { items };
   }
 
+  @Get('pending-counts')
+  async getPendingCounts(@Headers('authorization') authorization?: string) {
+    await this.auth.authenticate(authorization, 'admin', 'order_staff', 'delivery', 'artisan', 'stock_staff');
+    return this.nosqlLabService.getPendingCounts();
+  }
+
   @Patch('users/:id/role')
   async updateUserRole(
     @Param('id') id: string,
     @Body() body: { role?: string },
     @Headers('authorization') authorization?: string,
   ) {
-    await this.auth.authenticate(authorization, 'admin');
-    return this.nosqlLabService.updateUserRole(id, body.role ?? '');
+    const actor = await this.auth.authenticate(authorization, 'admin');
+    return this.nosqlLabService.updateUserRole(id, body.role ?? '', actor.sub);
   }
 }

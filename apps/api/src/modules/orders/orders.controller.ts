@@ -1,14 +1,17 @@
 import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, Inject, Ip, NotFoundException,
-  Param, Patch, Post, Query, ServiceUnavailableException,
+  Param, Patch, Post, Query, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService, type JwtClaims } from '../auth/auth.service.js';
 import { OrdersService } from './orders.service.js';
 import { VnpayService } from './vnpay.service.js';
-import { CreateShipmentInputSchema } from '@handmade/shared-types';
+import { CreateOrderInputSchema, CreateShipmentInputSchema } from '@handmade/shared-types';
 import { GhnCarrierAdapter, CarrierTransientError } from '../shipping/carriers/ghn.adapter.js';
 import { ManualCarrierAdapter } from '../shipping/carriers/manual.adapter.js';
 import { loadEnvironment } from '../../config/environment.js';
+import { guestCookieId } from '../carts/carts.controller.js';
+import { CartsService } from '../carts/carts.service.js';
+import { GuestCheckoutService } from './guest-checkout.service.js';
 
 @Controller('orders')
 export class OrdersController {
@@ -18,12 +21,69 @@ export class OrdersController {
     @Inject(VnpayService) private readonly vnpay: VnpayService,
     @Inject(GhnCarrierAdapter) private readonly ghn: GhnCarrierAdapter,
     @Inject(ManualCarrierAdapter) private readonly manualCarrier: ManualCarrierAdapter,
+    @Inject(CartsService) private readonly carts: CartsService,
+    @Inject(GuestCheckoutService) private readonly guestCheckout: GuestCheckoutService,
   ) {}
+
+  private requireGuestSession(raw: unknown, cookie?: string): string {
+    const sessionId = typeof raw === 'string' ? raw : '';
+    if (guestCookieId(cookie) !== sessionId) throw new UnauthorizedException('Phiên giỏ khách không hợp lệ');
+    return sessionId;
+  }
+
+  @Post('guest/email/request')
+  async requestGuestEmail(@Body() body: Record<string, unknown>, @Headers('cookie') cookie: string | undefined,
+    @Ip() ip: string) {
+    this.requireGuestSession(body?.guestSessionId, cookie);
+    const cart = await this.carts.getCart('guest', body.guestSessionId as string);
+    if (!cart.items.length) throw new BadRequestException('Giỏ hàng đang trống');
+    return this.guestCheckout.requestContact(body, ip);
+  }
+
+  @Post('guest/email/verify')
+  async verifyGuestEmail(@Body() body: Record<string, unknown>, @Headers('cookie') cookie: string | undefined,
+    @Ip() ip: string) {
+    this.requireGuestSession(body?.guestSessionId, cookie);
+    return this.guestCheckout.verifyContact(body, ip);
+  }
+
+  @Post('guest/preview')
+  async guestPreview(@Body() body: Record<string, unknown>, @Headers('cookie') cookie?: string) {
+    const guestSessionId = this.requireGuestSession(body?.guestSessionId, cookie);
+    if (body?.voucherCode || body?.paymentMethod !== 'COD' ||
+      (Array.isArray(body?.items) && body.items.some((item) => item && typeof item === 'object' &&
+        'customOptions' in item && item.customOptions))) {
+      throw new BadRequestException('Khách vãng lai chỉ mua hàng có sẵn bằng COD, không dùng voucher tài khoản');
+    }
+    return this.ordersService.previewOrder(body, `guest:${guestSessionId}`);
+  }
+
+  @Post('guest/checkout')
+  async guestPlaceOrder(@Body() body: Record<string, unknown>, @Headers('cookie') cookie: string | undefined,
+    @Headers('x-guest-checkout-token') token: string | undefined,
+    @Headers('idempotency-key') idempotencyKey?: string) {
+    const guestSessionId = this.requireGuestSession(body?.guestSessionId, cookie);
+    const customerEmail = await this.guestCheckout.verifiedEmail(token, guestSessionId);
+    const parsed = CreateOrderInputSchema.safeParse({ ...body, userId: undefined, customerEmail,
+      guestSessionId, paymentMethod: 'COD' });
+    if (!parsed.success || body?.paymentMethod !== 'COD' || parsed.data.voucherCode ||
+      parsed.data.items.some((item) => item.customOptions && Object.values(item.customOptions).some(Boolean))) {
+      throw new BadRequestException('Khách vãng lai chỉ mua hàng có sẵn bằng COD');
+    }
+    const cart = await this.carts.getCart('guest', guestSessionId);
+    const lines = parsed.data.items.map((item) => `${item.productSlug}:${item.variantSku ?? ''}:${item.quantity}`).sort();
+    const saved = cart.items.map((item) => `${item.productSlug}:${item.variantSku}:${item.quantity}`).sort();
+    if (JSON.stringify(lines) !== JSON.stringify(saved) &&
+      (!idempotencyKey || !await this.ordersService.hasGuestIdempotency(guestSessionId, idempotencyKey))) {
+      throw new ConflictException('Giỏ hàng đã thay đổi; vui lòng kiểm tra lại');
+    }
+    return this.ordersService.placeOrder(parsed.data, idempotencyKey);
+  }
 
   private async orderForActor(codeOrId: string, actor: JwtClaims) {
     const order = await this.ordersService.getOrder(codeOrId);
     if (
-      actor.role === 'admin' ||
+      actor.role === 'admin' || actor.role === 'owner' || actor.role === 'order_staff' ||
       (actor.role === 'customer' && order.userId === actor.sub) ||
       (actor.role === 'artisan' && order.craftingAssignedTo?.artisanId === actor.sub)
     ) return order;
@@ -35,7 +95,7 @@ export class OrdersController {
     const actor = await this.auth.authenticate(authorization);
     if (actor.role === 'artisan') return this.ordersService.listArtisanOrders(actor.sub);
     if (actor.role === 'delivery') throw new ForbiddenException('Dùng mục Bộ phận giao hàng để xem đơn được phân công');
-    return this.ordersService.listOrders(actor.role === 'admin' ? userId : actor.sub);
+    return this.ordersService.listOrders(['admin', 'owner', 'order_staff'].includes(actor.role) ? userId : actor.sub);
   }
 
   @Get('analytics')
@@ -134,7 +194,7 @@ export class OrdersController {
   async cancelOrder(@Param('codeOrId') codeOrId: string, @Headers('authorization') authorization?: string) {
     const actor = await this.auth.authenticate(authorization, 'customer', 'admin');
     await this.orderForActor(codeOrId, actor);
-    return this.ordersService.cancelOrder(codeOrId, actor.role === 'admin' ? 'admin' : 'customer');
+    return this.ordersService.cancelOrder(codeOrId, ['admin', 'owner'].includes(actor.role) ? 'admin' : 'customer', actor.sub);
   }
 
   @Post(':codeOrId/shipment')
@@ -158,7 +218,7 @@ export class OrdersController {
     }
     return this.ordersService.updateOrderStatus(codeOrId, { status: 'SHIPPING',
       trackingNumber: shipment.trackingNumber, carrierCode: shipment.carrierCode,
-      estimatedDeliveryDate: shipment.estimatedDeliveryDate }, `admin:${actor.sub}`);
+      estimatedDeliveryDate: shipment.estimatedDeliveryDate }, `${actor.role}:${actor.sub}`);
   }
 
   @Post(':codeOrId/shipment-label')
@@ -175,7 +235,14 @@ export class OrdersController {
     @Body() body: Record<string, unknown>,
     @Headers('authorization') authorization?: string,
   ) {
-    const actor = await this.auth.authenticate(authorization, 'admin', 'artisan');
+    const actor = await this.auth.authenticate(authorization, 'admin', 'order_staff', 'artisan');
+    if (actor.role === 'order_staff') {
+      const allowedStatuses = ['CONFIRMED', 'PACKAGING', 'SHIPPING', 'DELIVERED'];
+      const allowedFields = ['status', 'note', 'trackingNumber', 'carrierCode'];
+      if (!allowedStatuses.includes(String(body?.status)) || Object.keys(body ?? {}).some((key) => !allowedFields.includes(key))) {
+        throw new ForbiddenException('Nhân viên đơn hàng chỉ được cập nhật tiến độ giao nhận thông thường');
+      }
+    }
     const order = await this.orderForActor(codeOrId, actor);
     if (actor.role === 'artisan' && (body?.status !== 'PACKAGING' || body.craftingAssignedTo)) {
       throw new ForbiddenException('Thợ chỉ được bàn giao đơn được giao sang đóng gói');
@@ -197,8 +264,8 @@ export class OrdersController {
   @Patch(':codeOrId/cod-status')
   async updateCodStatus(@Param('codeOrId') codeOrId: string, @Body() body: unknown,
     @Headers('authorization') authorization?: string) {
-    await this.auth.authenticate(authorization, 'admin');
-    return this.ordersService.updateCodStatus(codeOrId, body);
+    const actor = await this.auth.authenticate(authorization, 'admin');
+    return this.ordersService.updateCodStatus(codeOrId, body, actor.sub);
   }
 
   @Patch(':codeOrId/crafting-progress')

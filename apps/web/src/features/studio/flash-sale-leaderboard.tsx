@@ -2,11 +2,12 @@
 
 import React, { useEffect, useState } from 'react';
 import { formatVnd, type VisualTheme } from '@handmade/shared-types';
-import { getGuestSessionId, getMemberSession, memberFetch, requireCustomerSession } from '@/features/commerce/storefront-session';
+import { getGuestSessionId, getMemberSession, memberFetch } from '@/features/commerce/storefront-session';
+import { LoginRequiredNotice } from '@/features/commerce/login-required-notice';
 import { renderProductArtwork } from '@/features/catalog/product-card';
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:4000/api/v1';
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 interface FlashSaleItem {
   slug: string;
@@ -65,6 +66,7 @@ export function FlashSaleLeaderboard() {
   const [countdown, setCountdown] = useState<number>(6 * 3600);
   const [claimingSlug, setClaimingSlug] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loginRequiredSlug, setLoginRequiredSlug] = useState<string | null>(null);
 
   async function loadLiveRedisData() {
     try {
@@ -100,7 +102,12 @@ export function FlashSaleLeaderboard() {
   }, []);
 
   async function handleClaimDeal(deal: FlashSaleItem) {
-    if (!requireCustomerSession('/#flash-sale')) return;
+    if (getMemberSession()?.user.role !== 'customer') {
+      setLoginRequiredSlug(deal.slug);
+      setNotice(null);
+      return;
+    }
+    setLoginRequiredSlug(null);
     setClaimingSlug(deal.slug);
     setNotice(null);
     const actor = getActorInfo();
@@ -282,6 +289,7 @@ export function FlashSaleLeaderboard() {
                           ? 'Đang xử lý...'
                           : 'Săn ưu đãi ngay'}
                     </button>
+                    {loginRequiredSlug === deal.slug && <LoginRequiredNotice returnTo="/#flash-sale" />}
                   </div>
                 </article>
               );

@@ -41,6 +41,9 @@ export class Product {
   @Prop({ type: Number, required: true, min: 0 })
   stock!: number;
 
+  @Prop({ type: Number, min: 0 })
+  averageCostVnd?: number;
+
   @Prop({ type: Number, required: true, min: 0, default: 5 })
   lowStockThreshold!: number;
 
