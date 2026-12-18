@@ -60,3 +60,28 @@ Cần một đợt đo riêng với tải đồng thời, dữ liệu đại di�
 Đã khởi động lại lần lượt Redis, Neo4j, Cassandra và MongoDB. Mỗi dịch vụ trở về `healthy` trước khi khởi động lại dịch vụ tiếp theo. Kịch bản tích hợp sau đó đạt trên cùng bộ dữ liệu 4 danh mục, 20 sản phẩm.
 
 Trang web từ bản build trả HTTP 200 cho cả 8 tài nguyên kit. Cả 4 PDF đọc được và cả 4 video H.264 giải mã thành công.
+
+---
+
+## 4. Cập nhật Kịch bản & Kết quả Kiểm thử ngày 18/12/2026
+
+### Danh mục Test Case bổ sung (Nghiệp vụ mới & Hoàn thiện)
+
+| Mã Test | Phân hệ | Điều kiện đầu vào / Thao tác | Kết quả mong đợi | Kết quả thực tế | Trạng thái |
+| --- | --- | --- | --- | --- | --- |
+| `TC-10A` | Đặt làm riêng (`/custom-orders`) | Khách đăng nhập gửi yêu cầu chọn ngày mong muốn là ngày hiện tại | API chặn với HTTP `400` (yêu cầu tối thiểu sau 3 ngày) | Trả HTTP `400` với thông báo lỗi rõ ràng | **PASS** |
+| `TC-10B` | Đặt làm riêng & Cọc 50% (`/custom-orders` ↔ `/craft`) | Khách chọn ngày hợp lệ (`+5 ngày`), Admin báo giá `140.000đ`, Khách chấp nhận và bấm *"Tôi đã chuyển khoản cọc"* | Trạng thái chuyển `DEPOSIT_PENDING`, lưu `depositReportedAt` và mã tham chiếu | `afterAcceptStatus: 'DEPOSIT_PENDING'`, `depositReported: true` | **PASS** |
+| `TC-10C` | Xác nhận cọc & Tạo đơn Kanban (`/craft` → `/orders`) | Admin bấm *"Xác nhận đã nhận cọc 50% & Tạo đơn"* cho yêu cầu `DEPOSIT_PENDING` | Yêu cầu chuyển `IN_PRODUCTION`, tự sinh đơn `CRAFT-...` ở `/orders` với COD = 50% còn lại | `status: 'IN_PRODUCTION'`, tạo đơn `CRAFT-MXT1FBKX-E7ED` | **PASS** |
+| `TC-11A` | Quản lý Danh mục CRUD (`/categories`) | Admin Thêm (`POST`), Sửa (`PATCH`), và Xóa (`DELETE`) danh mục chưa có sản phẩm | Thêm trả `201`, Sửa trả `200`, Xóa trả `200`; chặn xóa danh mục đang có sản phẩm | `createStatus: 201`, `editStatus: 200`, `deleteStatus: 200` | **PASS** |
+| `TC-11B` | Thông báo Menu Admin (`/nosql-lab/pending-counts`) | Admin đăng nhập xem sidebar trái | Hiển thị đúng số lượng đơn/yêu cầu chờ xử lý ở từng mục | API trả `200`: `{ orders: 4, craft: 1, delivery: 2, returns: 0, support: 1 }` | **PASS** |
+| `TC-12` | Phân quyền RBAC & Nhật ký tiếng Việt (`/audit`) | Kiểm tra 5 vai trò (`admin`, `order_staff`, `stock_staff`, `artisan`, `delivery`) và trang `/audit` | Ẩn menu ngoài quyền; `/audit` hiển thị tên thao tác & chênh lệch Trước/Sau bằng tiếng Việt | Đã xác minh trên `admin-shell` & trang `/audit` (`HTTP 200`) | **PASS** |
+
+### Tổng hợp kết quả chạy bộ kiểm thử (18/12/2026)
+
+| Lệnh kiểm thử | Phạm vi | Kết quả |
+| --- | --- | --- |
+| `npm test` | Toàn bộ 4 workspace (`shared-types`: 9, `api`: 56, `admin`: 16, `web`: 41) | **122/122 PASS** |
+| `npm run typecheck` | Kiểm tra kiểu tĩnh TypeScript toàn monorepo | **5/5 tasks PASS** |
+| `npm run build` | Build production NestJS API + Next.js Web & Admin | **4/4 tasks PASS** |
+| `node --test test/foundation-layout.test.mjs` | Cấu trúc monorepo, lockfile & 4 container Docker Compose | **4/4 PASS** |
+| `GET /api/v1/health/ready` | Kết nối đồng thời MongoDB, Redis, Cassandra, Neo4j | **`ready` (4/4 `up`)** |
